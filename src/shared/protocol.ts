@@ -63,6 +63,20 @@ export const ResultView = z.object({
 })
 export type ResultView = z.infer<typeof ResultView>
 
+// One leaderboard row between rounds (ticket 14).
+export const LeaderboardEntry = z.object({
+  playerId: z.string(),
+  // Carried here because the players list leaves departed players out.
+  handle: z.string(),
+  // Shared by tied players: 1, 1, 3.
+  rank: z.number().int().positive(),
+  // Points for the latest round; 0 when it was voided or the player didn't take part.
+  roundChange: z.number().int(),
+  total: z.number().int(),
+  departed: z.boolean(),
+})
+export type LeaderboardEntry = z.infer<typeof LeaderboardEntry>
+
 export const SessionView = z.object({
   sessionId: z.string(),
   code: SessionCode,
@@ -79,6 +93,8 @@ export const SessionView = z.object({
   round: RoundView.nullable(),
   // The last round's result, between rounds only.
   result: ResultView.nullable(),
+  // Every player, ranked, between rounds only.
+  leaderboard: z.array(LeaderboardEntry).nullable(),
   // When the countdown ends, in server time (ms since the epoch). Null outside the countdown.
   countdownEndsAt: z.number().nullable(),
   // In the order the players joined.
@@ -122,6 +138,11 @@ export const ClientMessage = z.discriminatedUnion('type', [
     index: z.number().int(),
   }),
   z.object({ type: z.literal('endClues'), round: z.number().int().positive() }),
+  // The session owner returns everyone to the lobby between rounds (ticket 14).
+  z.object({
+    type: z.literal('returnToLobby'),
+    expectedRevision: z.number().int().nonnegative(),
+  }),
   // Confirms and locks a choice (ticket 12). It names the choice, so a tap still in flight can't
   // change what is confirmed: playerId for an insider's vote, index for the guesser's guess.
   z.object({

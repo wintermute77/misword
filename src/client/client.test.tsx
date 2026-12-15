@@ -18,6 +18,7 @@ const view = (revision: number, sessionId = 's1'): SessionView => ({
   inRound: false,
   round: null,
   result: null,
+  leaderboard: null,
   countdownEndsAt: null,
   players: [],
 })
@@ -303,6 +304,7 @@ describe('Waiting player (ticket 04)', () => {
       inRound: false,
       round: null,
       result: null,
+      leaderboard: null,
       countdownEndsAt: null,
       players: [
         {
@@ -371,6 +373,7 @@ describe('Round routing (ticket 10)', () => {
       inRound: false,
       round: null,
       result: null,
+      leaderboard: null,
       countdownEndsAt: null,
       players: [
         {
@@ -498,6 +501,16 @@ describe('Reveal routing (ticket 13)', () => {
         incorrectVotes: null,
         rows: [{ playerId: 'p2', votedFor: null, points: 0 }],
       },
+      leaderboard: [
+        {
+          playerId: 'p2',
+          handle: 'Puzzled Panda',
+          rank: 1,
+          roundChange: 0,
+          total: 0,
+          departed: false,
+        },
+      ],
       countdownEndsAt: null,
       players: [
         {
@@ -531,7 +544,7 @@ describe('Reveal routing (ticket 13)', () => {
     history.replaceState(null, '', '/s/abc123')
     render(<App />)
 
-    expect(await screen.findByText('Round 2 / Results')).toBeTruthy()
+    expect(await screen.findByText('Round 2 results')).toBeTruthy()
     const announced = screen.getAllByRole('status').map((s) => s.textContent)
     expect(announced).toContain('Round 2 results are available')
   })

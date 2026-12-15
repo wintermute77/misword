@@ -1,20 +1,32 @@
-import type { ClientMessage, ResultView, SessionView } from '../shared/protocol.ts'
+import { useState } from 'react'
+import type {
+  ClientMessage,
+  LeaderboardEntry,
+  ResultView,
+  SessionView,
+} from '../shared/protocol.ts'
+import { OverflowMenu } from './OverflowMenu.tsx'
 import { StartGame } from './Lobby.tsx'
-import { phaseLabel } from './snapshot.ts'
 import { formatPoints, VOIDED_TEXT } from './reveal-text.ts'
 
-// WF-08A: the round results (ticket 13). Everyone in the session sees the same screen. A voided
-// round shows no secrets: its result holds none (Scenario 25).
+// The screen between rounds: WF-08A, the round results (ticket 13), and WF-08B, the leaderboard
+// (ticket 14). Everyone in the session sees it. It opens on the results; each player switches
+// views for themselves. LobbyPage keys it by round, so every new result opens on the results.
+// A voided round shows no secrets: its result holds none (ticket 13, Scenario 25).
 
 export function RevealScreen({
   view,
   result,
+  leaderboard,
   send,
 }: {
   view: SessionView
   result: ResultView
+  leaderboard: LeaderboardEntry[]
   send: (message: ClientMessage) => boolean
 }) {
+  const [showing, setShowing] = useState<'results' | 'leaderboard'>('results')
+  const owner = view.players.find((p) => p.isOwner)
   const handleOf = (id: string) =>
     view.players.find((p) => p.id === id)?.handle ?? 'Departed player'
   const isOwner = view.players.find((p) => p.id === view.you)?.isOwner ?? false
@@ -23,94 +35,164 @@ export function RevealScreen({
   return (
     <main className="screen reveal-screen">
       <header className="status-bar">
-        <span className="phase-pill type-kicker">
-          Round {result.number} / {phaseLabel(view.phase)}
+        <h1 className="phase-pill type-kicker">
+          {showing === 'results'
+            ? `Round ${result.number} results`
+            : `After round ${result.number}`}
+        </h1>
+        <span className="status-actions">
+          <span className="type-body connection">{view.code}</span>
+          {isOwner && (
+            <OverflowMenu
+              items={[
+                {
+                  label: 'Back to lobby',
+                  onSelect: () => send({ type: 'returnToLobby', expectedRevision: view.revision }),
+                },
+              ]}
+            />
+          )}
         </span>
-        <span className="type-body connection">{view.code}</span>
       </header>
 
-      {result.voided ? (
-        <p className="type-body reveal-voided">{VOIDED_TEXT}</p>
+      {showing === 'leaderboard' ? (
+        <Leaderboard entries={leaderboard} you={view.you} onBack={() => setShowing('results')} />
       ) : (
         <>
-          <section className="choice-section">
-            <h2 className="type-kicker">The target was</h2>
-            <ol className="choice-list">
-              {result.items!.map((item, index) => {
-                const isTarget = index === result.targetIndex
-                return (
-                  <li key={index} className={`choice-row ${isTarget ? 'is-target' : ''}`.trim()}>
-                    <div className="choice-hit">
-                      <span className="choice-label type-item">{item}</span>
-                      <span className="choice-badge type-kicker">{isTarget ? 'Target' : ''}</span>
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
-          </section>
+          {result.voided ? (
+            <p className="type-body reveal-voided">{VOIDED_TEXT}</p>
+          ) : (
+            <>
+              <section className="choice-section">
+                <h2 className="type-kicker">The target was</h2>
+                <ol className="choice-list">
+                  {result.items!.map((item, index) => {
+                    const isTarget = index === result.targetIndex
+                    return (
+                      <li
+                        key={index}
+                        className={`choice-row ${isTarget ? 'is-target' : ''}`.trim()}
+                      >
+                        <div className="choice-hit">
+                          <span className="choice-label type-item">{item}</span>
+                          <span className="choice-badge type-kicker">
+                            {isTarget ? 'Target' : ''}
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </section>
 
-          <section className="reveal-summary">
-            <p className="type-heading">{handleOf(result.guesserId!)} was the guesser</p>
-            <p className="type-body">
-              {result.guess === null
-                ? 'No guess made'
-                : `Guessed ${result.items![result.guess]} / ${
-                    result.guess === result.targetIndex ? 'correct' : 'incorrect'
-                  }`}
-            </p>
-            <p className="type-body">
-              {result.incorrectVotes} of {totalVotes} votes were incorrect
-            </p>
-          </section>
+              <section className="reveal-summary">
+                <p className="type-heading">{handleOf(result.guesserId!)} was the guesser</p>
+                <p className="type-body">
+                  {result.guess === null
+                    ? 'No guess made'
+                    : `Guessed ${result.items![result.guess]} / ${
+                        result.guess === result.targetIndex ? 'correct' : 'incorrect'
+                      }`}
+                </p>
+                <p className="type-body">
+                  {result.incorrectVotes} of {totalVotes} votes were incorrect
+                </p>
+              </section>
+            </>
+          )}
+
+          <button className="link-button type-body" onClick={() => setShowing('leaderboard')}>
+            View leaderboard
+          </button>
+          <table className="results-table type-body">
+            <thead>
+              <tr>
+                <th scope="col" className="type-kicker">
+                  Player
+                </th>
+                {!result.voided && (
+                  <th scope="col" className="type-kicker">
+                    Voted for
+                  </th>
+                )}
+                <th scope="col" className="type-kicker points">
+                  Pts
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.rows.map((row) => (
+                <tr key={row.playerId}>
+                  <th scope="row">
+                    {handleOf(row.playerId)}
+                    {row.playerId === view.you && ' (you)'}
+                  </th>
+                  {!result.voided && (
+                    <td>
+                      {row.playerId === result.guesserId
+                        ? '\u2013'
+                        : row.votedFor === null
+                          ? 'No vote'
+                          : handleOf(row.votedFor)}
+                    </td>
+                  )}
+                  <td className="points">{formatPoints(row.points)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
-
-      <table className="results-table type-body">
-        <thead>
-          <tr>
-            <th scope="col" className="type-kicker">
-              Player
-            </th>
-            {!result.voided && (
-              <th scope="col" className="type-kicker">
-                Voted for
-              </th>
-            )}
-            <th scope="col" className="type-kicker points">
-              Pts
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {result.rows.map((row) => (
-            <tr key={row.playerId}>
-              <th scope="row">
-                {handleOf(row.playerId)}
-                {row.playerId === view.you && ' (you)'}
-              </th>
-              {!result.voided && (
-                <td>
-                  {row.playerId === result.guesserId
-                    ? '\u2013'
-                    : row.votedFor === null
-                      ? 'No vote'
-                      : handleOf(row.votedFor)}
-                </td>
-              )}
-              <td className="points">{formatPoints(row.points)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
 
       <footer className="lobby-footer round-footer">
         {isOwner ? (
           <StartGame view={view} send={send} label="Next round" />
         ) : (
-          <p className="type-body hint">Waiting for the next round</p>
+          <p className="type-body hint">Waiting for {owner?.handle ?? 'the session owner'}...</p>
         )}
       </footer>
     </main>
+  )
+}
+
+// WF-08B (ticket 14): rank, handle, round change and total, with the change and the total
+// visibly different. Tied players share a rank.
+function Leaderboard({
+  entries,
+  you,
+  onBack,
+}: {
+  entries: LeaderboardEntry[]
+  you: string
+  onBack: () => void
+}) {
+  return (
+    <section className="leaderboard">
+      <h2 className="type-heading">Leaderboard</h2>
+      <button className="link-button type-body" onClick={onBack}>
+        View round results
+      </button>
+      <ol className="leaderboard-list">
+        {entries.map((entry) => (
+          <li key={entry.playerId} className="leaderboard-row type-body">
+            <span className="leaderboard-rank">{entry.rank}.</span>
+            <span className="leaderboard-name">
+              {entry.handle}
+              {entry.playerId === you && ' (you)'}
+              {entry.departed && <span className="hint"> (left)</span>}
+            </span>
+            <span
+              className="leaderboard-change"
+              aria-label={`Round ${formatPoints(entry.roundChange)}`}
+            >
+              {formatPoints(entry.roundChange)}
+            </span>
+            <span className="leaderboard-total type-score" aria-label={`Total ${entry.total}`}>
+              {entry.total}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
