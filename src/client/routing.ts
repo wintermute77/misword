@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
-// Two routes only (ADR 3), so a router library isn't needed.
-export type Route = { name: 'landing' } | { name: 'session'; sessionId: string }
+// Three routes, so a router library isn't needed (ADR 3).
+export type Route = { name: 'landing' } | { name: 'join' } | { name: 'session'; sessionId: string }
 
 export function parseRoute(pathname: string): Route {
+  if (/^\/join\/?$/.test(pathname)) return { name: 'join' }
   const match = pathname.match(/^\/s\/([^/]+)\/?$/)
   return match?.[1]
     ? { name: 'session', sessionId: decodeURIComponent(match[1]) }

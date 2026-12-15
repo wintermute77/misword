@@ -14,3 +14,4 @@ To add an ADR, copy the shape of an existing one and take the next number. Then 
 | 6 | [Use Durable Object SQLite as the only storage](0006-durable-object-sqlite-as-only-storage.md) | Accepted | 2026-12-15 |
 | 7 | [Write the game rules as pure functions](0007-game-rules-as-pure-functions.md) | Accepted | 2026-12-15 |
 | 8 | [Deploy with Workers Builds](0008-deploy-with-workers-builds.md) | Accepted | 2026-12-15 |
+| 9 | [Authenticate sockets with a resume credential in the first message](0009-authenticate-sockets-with-a-resume-credential.md) | Accepted | 2026-12-15 |

@@ -47,6 +47,15 @@ player, session owner (not host or admin), guesser (not imposter or spy), inside
 | `npm run format` | Prettier on the code. Markdown and documents are excluded. |
 | `npm run types` | Regenerate `worker-configuration.d.ts` (gitignored) after changing `wrangler.jsonc` |
 
+Production logs: a read-only API token (Workers Metadata Read-Only, scoped to the `misword` Worker) is in the macOS Keychain. Run it outside the sandbox:
+
+```
+CLOUDFLARE_API_TOKEN=$(security find-generic-password -s misword-cloudflare-logs -w) \
+CLOUDFLARE_ACCOUNT_ID=1a12898d4649c9001b3e423769c71a8a npx wrangler tail misword --format json
+```
+
+This tails production only. `wrangler tail` can't reach branch previews, and it shows only live logs, not past ones.
+
 Code layout: `src/client` (React), `src/worker` (Worker and Durable Objects), `src/game` (pure rules, no `cloudflare:*` imports), `src/shared` (protocol types and zod schemas). Tests sit next to the code as `*.test.ts(x)`.
 
 ## Development process
@@ -95,7 +104,8 @@ The reasons for each choice are in the ADRs; this is the summary for coding.
   - Memory is empty after hibernation. Persist state in SQLite or in socket attachments, and treat in-memory state as a cache.
   - Every deploy drops all sockets, so clients must reconnect and resync from a snapshot.
   - An object has one alarm at a time, so schedule the earliest pending deadline.
-- **Session codes (ADR 5):** a singleton registry Durable Object. Never use KV for codes.
+- **Session codes (ADR 5):** a singleton registry Durable Object (`src/worker/registry.ts`). Never use KV for codes.
+- **Player identity (ADR 9):** each socket's first message is `hello` with the player's resume credential. The server stores only credential hashes, outside the game state. Session creation is idempotent per device `requestId` (`idFromName`).
 - **Storage (ADR 6):** Durable Object SQLite only. `data/items.csv` is bundled into the Worker at build time.
 - **Game rules (ADR 7):** pure functions with no Cloudflare imports. Randomness and time are passed in. Testing uses Vitest, with the Workers test pool for the Durable Objects.
 - **Deployment (ADR 8):** Workers Builds. A push to `main` deploys; other branches get preview URLs.

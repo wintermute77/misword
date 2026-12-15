@@ -25,3 +25,12 @@ We deploy with Workers Builds, Cloudflare's GitHub integration, connected to `wi
 - Builds run on Cloudflare's included build minutes for the Free plan, which are plenty for this project.
 - The personal Cloudflare account must be connected to the GitHub repository once, through the Cloudflare dashboard.
 - Each deploy to `main` drops the live WebSocket connections (ADR 4), so a push mid-game interrupts players until they reconnect.
+
+## Notes
+
+Added 2026-12-15, after the first deploy:
+
+- The Cloudflare Workers and Pages GitHub App must have `wintermute77/misword` in its repository access. Without it, the first build runs, but pushes never trigger builds.
+- Branch builds run `npx wrangler preview`. The Worker needs a `previews.durable_objects` block in `wrangler.jsonc`, or the preview fails with error 1101.
+- `"preview_urls": true` gives each branch preview a `workers.dev` URL. Because it is a Worker-level setting, it only takes effect after a production deploy.
+- Production is at `https://misword.bncsy.workers.dev/`.
