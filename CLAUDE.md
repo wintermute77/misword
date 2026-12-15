@@ -95,7 +95,8 @@ The reasons for each choice are in the ADRs; this is the summary for coding.
   - Memory is empty after hibernation. Persist state in SQLite or in socket attachments, and treat in-memory state as a cache.
   - Every deploy drops all sockets, so clients must reconnect and resync from a snapshot.
   - An object has one alarm at a time, so schedule the earliest pending deadline.
-- **Session codes (ADR 5):** a singleton registry Durable Object. Never use KV for codes.
+- **Session codes (ADR 5):** a singleton registry Durable Object (`src/worker/registry.ts`). Never use KV for codes.
+- **Player identity (ADR 9):** each socket's first message is `hello` with the player's resume credential. The server stores only credential hashes, outside the game state. Session creation is idempotent per device `requestId` (`idFromName`).
 - **Storage (ADR 6):** Durable Object SQLite only. `data/items.csv` is bundled into the Worker at build time.
 - **Game rules (ADR 7):** pure functions with no Cloudflare imports. Randomness and time are passed in. Testing uses Vitest, with the Workers test pool for the Durable Objects.
 - **Deployment (ADR 8):** Workers Builds. A push to `main` deploys; other branches get preview URLs.

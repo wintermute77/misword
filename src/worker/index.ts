@@ -1,3 +1,10 @@
+import {
+  CreateSessionRequest,
+  sessionPath,
+  type CreateSessionResponse,
+} from '../shared/protocol.ts'
+
+export { Registry } from './registry.ts'
 export { Session } from './session.ts'
 
 // Only /api/* reaches this Worker (see run_worker_first in wrangler.jsonc).
@@ -7,11 +14,7 @@ export default {
     const url = new URL(request.url)
 
     if (url.pathname === '/api/sessions' && request.method === 'POST') {
-      // Temporary: ticket 03 adds the session code, the session owner and player identity.
-      const id = env.SESSION.newUniqueId()
-      const sessionId = id.toString()
-      await env.SESSION.get(id).init(sessionId)
-      return Response.json({ sessionId }, { status: 201 })
+      return createSession(request, env, url)
     }
 
     const socketMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)\/ws$/)
@@ -25,7 +28,24 @@ export default {
   },
 } satisfies ExportedHandler<Env>
 
-// Session IDs come from newUniqueId(), so anything idFromString rejects cannot be a session.
+async function createSession(request: Request, env: Env, url: URL): Promise<Response> {
+  const body = CreateSessionRequest.safeParse(await request.json().catch(() => null))
+  if (!body.success) return new Response('Expected { requestId: uuid }', { status: 400 })
+
+  // The session object is named after the device's random request ID, so a repeated
+  // request reaches the same object and gets the same session back (ticket 03, Scenario 6).
+  const id = env.SESSION.idFromName(`create:${body.data.requestId}`)
+  const created = await env.SESSION.get(id).create(id.toString())
+  if (!created) return new Response('This request has already been used', { status: 409 })
+
+  const response: CreateSessionResponse = {
+    ...created,
+    url: new URL(sessionPath(created.sessionId), url.origin).toString(),
+  }
+  return Response.json(response, { status: 201 })
+}
+
+// Anything idFromString rejects cannot be a session.
 function parseSessionId(env: Env, value: string): DurableObjectId | null {
   try {
     return env.SESSION.idFromString(value)

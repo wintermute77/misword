@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import {
+  CLOSE_INVALID_CREDENTIAL,
   PING,
   PONG,
   ServerMessage,
   sessionSocketPath,
+  type ClientMessage,
   type SessionView,
 } from '../shared/protocol.ts'
 import { nextReconnectDelay } from './reconnect.ts'
 import { applySnapshot } from './snapshot.ts'
 
-// Matches the Connection type in UI spec §3.
-export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'failed'
+// UI spec §3's Connection states, plus 'rejected' when the server refuses the credential.
+export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'rejected'
 
 const HEARTBEAT_INTERVAL_MS = 25_000
 // If nothing arrives this long after a ping, treat the socket as dead (common after a phone sleeps).
@@ -21,9 +23,10 @@ function socketUrl(sessionId: string): string {
   return `${protocol}//${location.host}${sessionSocketPath(sessionId)}`
 }
 
-// Keeps a live connection to a session. Every (re)connect receives a full snapshot from the
-// server, so the client never has to work out what it missed.
-export function useSessionSocket(sessionId: string) {
+// Keeps a live, authenticated connection to a session. Every (re)connect sends the credential
+// in a hello message (ADR 9) and receives a full snapshot, so the client never has to work
+// out what it missed.
+export function useSessionSocket(sessionId: string, credential: string) {
   const [view, setView] = useState<SessionView | null>(null)
   const [status, setStatus] = useState<ConnectionStatus>('connecting')
 
@@ -58,8 +61,8 @@ export function useSessionSocket(sessionId: string) {
       socket = ws
 
       ws.addEventListener('open', () => {
-        attempt = 0
-        setStatus('connected')
+        const hello: ClientMessage = { type: 'hello', credential }
+        ws.send(JSON.stringify(hello))
         heartbeatTimer = setInterval(() => {
           ws.send(PING)
           deadTimer = setTimeout(() => ws.close(), HEARTBEAT_TIMEOUT_MS)
@@ -69,15 +72,29 @@ export function useSessionSocket(sessionId: string) {
       ws.addEventListener('message', (event) => {
         clearTimeout(deadTimer)
         if (event.data === PONG) return
-        const parsed = ServerMessage.safeParse(JSON.parse(String(event.data)))
+        let parsed
+        try {
+          parsed = ServerMessage.safeParse(JSON.parse(String(event.data)))
+        } catch {
+          return
+        }
         if (!parsed.success) return
+        // The first snapshot confirms the credential was accepted.
+        attempt = 0
+        setStatus('connected')
         const incoming = parsed.data.view
         setView((current) => applySnapshot(current, incoming))
       })
 
-      ws.addEventListener('close', () => {
+      ws.addEventListener('close', (event) => {
         clearTimers()
-        if (socket === ws) scheduleReconnect()
+        if (socket !== ws) return
+        if (event.code === CLOSE_INVALID_CREDENTIAL) {
+          stopped = true
+          setStatus('rejected')
+          return
+        }
+        scheduleReconnect()
       })
     }
 
@@ -87,7 +104,7 @@ export function useSessionSocket(sessionId: string) {
       clearTimers()
       socket?.close()
     }
-  }, [sessionId])
+  }, [sessionId, credential])
 
   return { view, status }
 }
