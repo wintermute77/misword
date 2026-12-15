@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SessionView } from '../shared/protocol.ts'
 import { ADJECTIVES, ANIMALS, MAX_HANDLE_LENGTH, generateIdentity } from './identity.ts'
+import { parseItemBank } from './items.ts'
 import { projectFor } from './projection.ts'
 import {
   COUNTDOWN_MS,
@@ -26,6 +27,11 @@ function seeded(seed: number): () => number {
 }
 
 const owner = { id: 'p1', handle: 'Bemused Panda', icon: '🐼' }
+const BANK = parseItemBank(
+  'category,difficulty,item_1,item_2,item_3,item_4,item_5\n' +
+    'Mixed,easy,Candle,Lighthouse,Campfire,Torch,Sun\n' +
+    'Food,easy,Popcorn,Honey,Peanut Butter,Caramel,Marshmallow\n',
+)
 const fresh = () => createSession({ sessionId: 's1', code: '0042', owner, now: 1000 })
 
 describe('generateIdentity', () => {
@@ -200,7 +206,7 @@ describe('starting a round (ticket 05)', () => {
     }
   }
   const start = (state: SessionState, playerId = 'p1', expectedRevision = state.revision) =>
-    startRound(state, { playerId, expectedRevision }, 10_000)
+    startRound(state, { playerId, expectedRevision }, 10_000, { bank: BANK, random: seeded(7) })
 
   // Scenarios 4 and 5.
   it('counts connected active and waiting players, but not disconnected or departed ones', () => {
@@ -304,5 +310,81 @@ describe('updateIdentity (ticket 06)', () => {
   it('allows changes between rounds, and refuses them once the session has ended', () => {
     expect(change('Night Owl', '🦉', 'p2', { ...base(), phase: 'interRound' }).ok).toBe(true)
     expect(change('Night Owl', '🦉', 'p2', { ...base(), phase: 'ended' }).ok).toBe(false)
+  })
+})
+
+describe('round set-up at start (ticket 08)', () => {
+  // Owner p1, active p2 and waiting p3, all connected; disconnected p4.
+  function ready(): SessionState {
+    let state = fresh()
+    for (const [id, membership] of [
+      ['p2', 'active'],
+      ['p3', 'waiting'],
+      ['p4', 'active'],
+    ] as const) {
+      state = {
+        ...state,
+        players: [
+          ...state.players,
+          { id, handle: id, icon: '🦊', score: 0, joinedAt: 1, membership },
+        ],
+      }
+    }
+    for (const id of ['p1', 'p2', 'p3']) state = connect(state, { connectionId: id, playerId: id })
+    return state
+  }
+  const start = (state: SessionState, seed = 1) => {
+    const result = startRound(state, { playerId: 'p1', expectedRevision: state.revision }, 0, {
+      bank: BANK,
+      random: seeded(seed),
+    })
+    if (!result.ok) throw new Error(result.reason)
+    return result.state
+  }
+
+  it('fixes the connected players as participants, and makes waiting participants active', () => {
+    const state = start(ready())
+    expect(state.round?.participants).toEqual(['p1', 'p2', 'p3'])
+    expect(state.players.find((p) => p.id === 'p3')?.membership).toBe('active')
+    expect(state.round?.speakingOrder.slice().sort()).toEqual(['p1', 'p2', 'p3'])
+  })
+
+  // Scenarios 2, 3 and 9.
+  it('sets up one item set from the bank, with a target among its items', () => {
+    const round = start(ready()).round!
+    const itemSet = BANK.find((s) => s.id === round.itemSetId)!
+    expect(round.items).toEqual(itemSet.items)
+    expect(round.targetIndex).toBeGreaterThanOrEqual(0)
+    expect(round.targetIndex).toBeLessThan(5)
+  })
+
+  // Scenarios 7 and 8: a set only counts as used once revealed (ticket 10 reveals it).
+  it('does not count the chosen set as used before it is revealed', () => {
+    expect(start(ready()).usedItemSetIds).toEqual([])
+  })
+
+  // Scenario 6, through startRound.
+  it('makes every set available again once all are used, except the previous one', () => {
+    const previous = start(ready())
+    const allUsed = {
+      ...previous,
+      phase: 'lobby' as const,
+      usedItemSetIds: BANK.map((s) => s.id),
+    }
+    for (let seed = 1; seed <= 10; seed++) {
+      const next = start(allUsed, seed)
+      expect(next.round?.itemSetId).not.toBe(previous.round?.itemSetId)
+      expect(next.usedItemSetIds).toEqual([])
+    }
+  })
+
+  // Privacy: nothing from the round reaches any player during the countdown.
+  it('sends no items, target or speaking order in any view during the countdown', () => {
+    const state = start(ready())
+    for (const viewer of ['p1', 'p2', 'p3', 'p4']) {
+      const payload = JSON.stringify(projectFor(state, viewer))
+      for (const item of state.round!.items) expect(payload).not.toContain(item)
+      expect(payload).not.toMatch(/target|speaking|items|participants/i)
+    }
   })
 })

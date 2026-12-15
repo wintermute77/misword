@@ -1,5 +1,7 @@
 import type { Membership, SessionPhase } from '../shared/protocol.ts'
 import { checkIdentity, type Identity, type IdentityRefusal } from './identity.ts'
+import { chooseItemSet, type ItemSet } from './items.ts'
+import { setUpRound, type Round } from './round.ts'
 
 // Authoritative session state. It lives only on the server; clients receive projections of it.
 // Credentials are deliberately not part of this state, so no projection can include them.
@@ -43,6 +45,10 @@ export interface SessionState {
   roundNumber: number
   // When the countdown ends, in server time (ms since the epoch). Null outside the countdown.
   countdownEndsAt: number | null
+  // The current or most recent round. Server only: never copied into a projection as a whole.
+  round: Round | null
+  // IDs of the item sets revealed in this session (ticket 08).
+  usedItemSetIds: string[]
 }
 
 export interface NewPlayer {
@@ -67,6 +73,8 @@ export function createSession(input: {
     connections: [],
     roundNumber: 0,
     countdownEndsAt: null,
+    round: null,
+    usedItemSetIds: [],
   }
 }
 
@@ -125,12 +133,14 @@ export type StartRefusal = 'stale' | 'wrong-phase' | 'not-owner' | 'not-enough-p
 export type StartResult = { ok: true; state: SessionState } | { ok: false; reason: StartRefusal }
 
 // The session owner starts a round (ticket 05). The request names the revision it was based on,
-// so a repeated tap is refused as stale and only one round starts. Ticket 10 adds the roster
-// freeze and the move to clues when the countdown ends.
+// so a repeated tap is refused as stale and only one round starts. The round's participants
+// are fixed now and its content set up (ticket 08). Ticket 10 adds the move to clues when the
+// countdown ends.
 export function startRound(
   state: SessionState,
   request: { playerId: string; expectedRevision: number },
   now: number,
+  setup: { bank: readonly ItemSet[]; random: () => number },
 ): StartResult {
   if (request.expectedRevision !== state.revision) return { ok: false, reason: 'stale' }
   if (!STARTABLE_PHASES.includes(state.phase)) return { ok: false, reason: 'wrong-phase' }
@@ -138,14 +148,36 @@ export function startRound(
   if (eligiblePlayers(state).length < MIN_PLAYERS) {
     return { ok: false, reason: 'not-enough-players' }
   }
+  const participants = eligiblePlayers(state).map((p) => p.id)
+  const { itemSet, exhausted } = chooseItemSet(
+    setup.bank,
+    state.usedItemSetIds,
+    state.round?.itemSetId ?? null,
+    setup.random,
+  )
+  const roundNumber = state.roundNumber + 1
   return {
     ok: true,
     state: {
       ...state,
       phase: 'countdown',
       revision: state.revision + 1,
-      roundNumber: state.roundNumber + 1,
+      roundNumber,
       countdownEndsAt: now + COUNTDOWN_MS,
+      // Waiting players taking part become active at the round boundary (UI spec §5).
+      players: state.players.map((p) =>
+        p.membership === 'waiting' && participants.includes(p.id)
+          ? { ...p, membership: 'active' }
+          : p,
+      ),
+      round: setUpRound({
+        number: roundNumber,
+        participants,
+        itemSet,
+        random: { target: setup.random, order: setup.random },
+      }),
+      // Once every set has been used, they all become available again (Scenario 6).
+      usedItemSetIds: exhausted ? [] : state.usedItemSetIds,
     },
   }
 }

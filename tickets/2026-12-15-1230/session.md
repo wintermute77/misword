@@ -5,14 +5,14 @@ Phase: 5 Refinement
 ## Tickets
 | # | Folder | Type | Epic | Approved scope | Status | Jira |
 |---|---|---|---|---|---|---|
-| 01 | 01-session-joining-and-lobby | Epic |  | Joining and lobby (working name): groups tickets 02–06 | in refinement | |
+| 01 | 01-session-joining-and-lobby | Epic |  | Joining and lobby (working name): groups tickets 02–06 | done | |
 | 02 | 02-host-the-application-on-cloudflare-workers-with-live-updates | User Story | 01 | Hosting and real-time connection: deploy the application on Cloudflare Workers; WebSocket connection that the live features depend on | done | |
 | 03 | 03-create-a-session-from-the-landing-screen | User Story | 01 | Start a session: landing screen (WF-01); creating a session makes that player the session owner; session code, shareable URL and generated identity; repeated taps must not create duplicate sessions | done | |
 | 04 | 04-join-a-session-by-session-code-or-session-url | User Story | 01 | Join a session: by four-digit code (WF-02) or invitation link; inline errors for invalid, expired or ended codes; resume instead of joining twice | done | |
 | 05 | 05-show-the-session-lobby-with-players-invite-links-and-round-start | User Story | 01 | Session lobby: live player list, Copy link and Share link, session owner marker (WF-03A, WF-03B); start enabled only with at least three eligible players | done | |
-| 06 | 06-edit-player-handle-and-icon-from-the-identity-sheet | User Story | 01 | Edit player identity: identity sheet for handle and icon; case-insensitive handle uniqueness (WF-04) | in review | |
+| 06 | 06-edit-player-handle-and-icon-from-the-identity-sheet | User Story | 01 | Edit player identity: identity sheet for handle and icon; case-insensitive handle uniqueness (WF-04) | done | |
 | 07 | 07-round-gameplay | Epic |  | Round gameplay (working name): groups tickets 08–15 | created | |
-| 08 | 08-set-up-each-round-with-an-item-set-target-item-and-speaking-order | User Story | 07 | Item sets and round set-up: curated item-set collection, no repeats until all used; random target; random speaking order | in refinement | |
+| 08 | 08-set-up-each-round-with-an-item-set-target-item-and-speaking-order | User Story | 07 | Item sets and round set-up: curated item-set collection, no repeats until all used; random target; random speaking order | in review | |
 | 09 | 09-select-the-guesser-for-each-round-using-weighted-random-selection | User Story | 07 | Weighted guesser selection: weighting formula, voting modifier, selection history | in refinement | |
 | 10 | 10-start-a-round-with-a-countdown-for-all-participating-players | User Story | 07 | Start a round and countdown: session owner starts round, participating players frozen; server-deadline countdown; no round secrets before it ends (WF-05) | in refinement | |
 | 11 | 11-show-the-clue-phase-with-role-specific-screens-and-provisional-choices | User Story | 07 | Clue phase: insider and guesser views, target marker, provisional selections, session owner End clues (WF-06A, WF-06B) | in refinement | |

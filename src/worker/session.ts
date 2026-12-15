@@ -17,7 +17,9 @@ import {
   PONG,
   type ServerMessage,
 } from '../shared/protocol.ts'
-import { hashCredential, newCredential } from './crypto.ts'
+import itemsCsv from '../../data/items.csv?raw'
+import { parseItemBank, type ItemSet } from '../game/items.ts'
+import { hashCredential, newCredential, secureRandom } from './crypto.ts'
 import { registryFor } from './registry.ts'
 
 const STATE_KEY = 'state'
@@ -28,6 +30,10 @@ const REQUESTS_KEY = 'requests'
 // Player ID -> plaintext credential, kept only until that player's first connection, so that a
 // repeated request can return the same credential (ADR 9).
 const PENDING_KEY = 'pendingCredentials'
+
+// Parsed once per isolate, on first use.
+let itemBank: ItemSet[] | undefined
+const getItemBank = () => (itemBank ??= parseItemBank(itemsCsv))
 
 export interface IssuedPlayer {
   sessionId: string
@@ -135,6 +141,7 @@ export class Session extends DurableObject<Env> {
         current,
         { playerId, expectedRevision: parsed.expectedRevision },
         Date.now(),
+        { bank: getItemBank(), random: secureRandom },
       )
       if (result.ok) await this.update(result.state)
       else this.reject(ws, current, playerId, parsed.type, result.reason)
@@ -265,7 +272,16 @@ export class Session extends DurableObject<Env> {
   private async load(): Promise<SessionState | undefined> {
     // Sessions saved before ticket 05 have no round fields.
     const stored = await this.ctx.storage.get<Partial<SessionState>>(STATE_KEY)
-    return stored && ({ roundNumber: 0, countdownEndsAt: null, ...stored } as SessionState)
+    return (
+      stored &&
+      ({
+        roundNumber: 0,
+        countdownEndsAt: null,
+        round: null,
+        usedItemSetIds: [],
+        ...stored,
+      } as SessionState)
+    )
   }
 
   private async getMap(key: string): Promise<Record<string, string>> {
