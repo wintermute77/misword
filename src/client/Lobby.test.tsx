@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerView, SessionView } from '../shared/protocol.ts'
 import type { SaveIdentity } from './IdentitySheet.tsx'
 import { LobbyScreen } from './Lobby.tsx'
-import { RoundHoldingScreen } from './RoundScreen.tsx'
 
 // Ticket 05: the session lobby (WF-03A, WF-03B) and the minimal countdown.
 
@@ -364,30 +363,5 @@ describe('Identity sheet (ticket 06)', () => {
     const long = 'Supercalifragilistic'
     show(lobby([player(1), player(2, { handle: long })]))
     expect(within(rows()[1]!).getByText(long).className).toContain('player-handle')
-  })
-})
-
-describe('Round holding screen (ticket 10)', () => {
-  // Scenario 13, and role parity: the insider's and the guesser's screens are identical.
-  it('shows the round number and speaking order, the same for every role', () => {
-    const players = [player(1), player(2), player(3)]
-    const base = { number: 1, items: ['A', 'B', 'C', 'D', 'E'], speakingOrder: ['p3', 'p1', 'p2'] }
-    const render_ = (round: SessionView['round']) => {
-      const { container } = render(
-        <RoundHoldingScreen
-          view={lobby(players, { phase: 'clues', inRound: true, round })}
-          round={round!}
-        />,
-      )
-      const html = container.innerHTML
-      cleanup()
-      return html
-    }
-    const insider = render_({ ...base, role: 'insider', targetIndex: 2 })
-    const guesser = render_({ ...base, role: 'guesser', targetIndex: null })
-    expect(insider).toBe(guesser)
-    expect(insider).toContain('Round 1')
-    expect(insider.indexOf('Jaunty Fox')).toBeLessThan(insider.indexOf('Grumpy Tiger'))
-    expect(insider).not.toMatch(/insider|guesser|target/i)
   })
 })

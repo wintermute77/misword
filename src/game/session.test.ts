@@ -8,6 +8,9 @@ import {
   MAX_PLAYERS,
   addPlayer,
   eligiblePlayers,
+  chooseItem,
+  chooseSuspect,
+  endClues,
   endCountdown,
   nextDeadline,
   startRound,
@@ -335,6 +338,8 @@ describe('updateIdentity (ticket 06)', () => {
           targetIndex: 0,
           speakingOrder: ['p2', 'p1'],
           guesserId: 'p1',
+          suspects: {},
+          guess: null,
         },
       }
       expect(change('Night Owl', '🦉', 'p2', state)).toEqual({ ok: false, reason: 'not-allowed' })
@@ -537,5 +542,132 @@ describe('ending the countdown (ticket 10)', () => {
       random: seeded(1),
     })
     expect(result).toEqual({ ok: false, reason: 'wrong-phase' })
+  })
+})
+
+describe('clue phase choices (ticket 11)', () => {
+  // A round in the clue phase with participants p1–p4. Returns the state and its guesser.
+  function inClues(seed = 2) {
+    let state = fresh()
+    for (const id of ['p2', 'p3', 'p4']) {
+      const added = addPlayer(state, { id, handle: id, icon: '🦊' }, 1)
+      if (!added.ok) throw new Error(added.reason)
+      state = added.state
+    }
+    for (const id of ['p1', 'p2', 'p3', 'p4']) {
+      state = connect(state, { connectionId: id, playerId: id })
+    }
+    const started = startRound(state, { playerId: 'p1', expectedRevision: state.revision }, 0, {
+      bank: BANK,
+      random: seeded(seed),
+    })
+    if (!started.ok) throw new Error(started.reason)
+    const clues = endCountdown(started.state, COUNTDOWN_MS)
+    const guesser = clues.round!.guesserId
+    const insiders = clues.round!.participants.filter((id) => id !== guesser)
+    return { state: clues, guesser, insiders: insiders as [string, string, string] }
+  }
+  const ok = <T extends { ok: boolean }>(result: T) => {
+    if (!result.ok) throw new Error(JSON.stringify(result))
+    return (result as T & { ok: true; state: SessionState }).state
+  }
+
+  // Scenario 4.
+  it("records an insider's suspect, replacing an earlier one", () => {
+    const { state, guesser, insiders } = inClues()
+    const [a, b] = insiders
+    const once = ok(chooseSuspect(state, a, { round: 1, playerId: b }))
+    const twice = ok(chooseSuspect(once, a, { round: 1, playerId: guesser }))
+    expect(twice.round!.suspects).toEqual({ [a]: guesser })
+    expect(twice.revision).toBe(state.revision + 2)
+  })
+
+  // Scenario 5.
+  it("records the guesser's item, replacing an earlier one", () => {
+    const { state, guesser } = inClues()
+    const once = ok(chooseItem(state, guesser, { round: 1, index: 1 }))
+    expect(ok(chooseItem(once, guesser, { round: 1, index: 4 })).round!.guess).toBe(4)
+  })
+
+  // Scenarios 6–8 and other refusals.
+  it('refuses bad choices', () => {
+    const { state, guesser, insiders } = inClues()
+    const [a] = insiders
+    expect(chooseSuspect(state, a, { round: 1, playerId: a })).toEqual({
+      ok: false,
+      reason: 'self',
+    })
+    expect(chooseItem(state, a, { round: 1, index: 0 })).toEqual({
+      ok: false,
+      reason: 'wrong-role',
+    })
+    expect(chooseSuspect(state, guesser, { round: 1, playerId: a })).toEqual({
+      ok: false,
+      reason: 'wrong-role',
+    })
+    expect(chooseSuspect(state, a, { round: 1, playerId: 'nobody' })).toEqual({
+      ok: false,
+      reason: 'not-a-participant',
+    })
+    expect(chooseItem(state, guesser, { round: 1, index: 5 })).toEqual({
+      ok: false,
+      reason: 'bad-index',
+    })
+    expect(chooseItem(state, guesser, { round: 2, index: 0 })).toEqual({
+      ok: false,
+      reason: 'wrong-round',
+    })
+    expect(chooseItem({ ...state, phase: 'interRound' }, guesser, { round: 1, index: 0 })).toEqual({
+      ok: false,
+      reason: 'wrong-phase',
+    })
+  })
+
+  // Scenarios 1–3 and 9: each view holds only the viewer's own choice; the owner gets no more.
+  it("sends each player only their own choice, and no one else's", () => {
+    const { state, guesser, insiders } = inClues()
+    let next = ok(chooseItem(state, guesser, { round: 1, index: 3 }))
+    next = ok(chooseSuspect(next, insiders[0], { round: 1, playerId: insiders[1] }))
+    next = ok(chooseSuspect(next, insiders[1], { round: 1, playerId: guesser }))
+    for (const viewer of next.round!.participants) {
+      const view = projectFor(next, viewer)
+      if (viewer === guesser) {
+        expect(view.round).toMatchObject({
+          selectedItemIndex: 3,
+          selectedPlayerId: null,
+          targetIndex: null,
+        })
+      } else {
+        expect(view.round).toMatchObject({
+          selectedItemIndex: null,
+          selectedPlayerId: next.round!.suspects[viewer] ?? null,
+          targetIndex: next.round!.targetIndex,
+        })
+      }
+      const keys = Object.keys(view.round!).sort()
+      expect(keys).toEqual([
+        'items',
+        'number',
+        'role',
+        'selectedItemIndex',
+        'selectedPlayerId',
+        'speakingOrder',
+        'targetIndex',
+      ])
+    }
+  })
+
+  // Scenarios 10 and 11.
+  it('lets only the session owner end the clues, keeping every choice', () => {
+    const { state, guesser, insiders } = inClues()
+    const chosen = ok(chooseItem(state, guesser, { round: 1, index: 2 }))
+    const notOwner = chosen.round!.participants.find((id) => id !== 'p1')!
+    expect(endClues(chosen, notOwner, { round: 1 })).toEqual({ ok: false, reason: 'not-owner' })
+    const voting = ok(endClues(chosen, 'p1', { round: 1 }))
+    expect(voting.phase).toBe('voting')
+    expect(voting.round!.guess).toBe(2)
+    expect(endClues(voting, 'p1', { round: 1 })).toEqual({ ok: false, reason: 'wrong-phase' })
+    // Choices may still change during voting (until ticket 12's confirmation).
+    expect(chooseSuspect(voting, insiders[0], { round: 1, playerId: guesser }).ok).toBe(true)
   })
 })

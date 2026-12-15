@@ -389,6 +389,101 @@ body {
   outline-offset: 2px;
 }
 
+/* Round screen (WF-06A, WF-06B, WF-07A, WF-07B). Both roles share every rule here, and every
+   row keeps its badge and selection slots, so the two roles' screens have the same geometry. */
+.role-text p {
+  margin: 0;
+}
+.choice-section h2 {
+  margin: 0;
+  color: var(--color-ink-secondary);
+}
+.choice-guidance {
+  min-height: 1.4em;
+  margin: var(--space-1) 0 var(--space-2);
+}
+.choice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.choice-row {
+  background: var(--color-paper-card);
+  border: 1.5px solid var(--color-border-hairline);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+}
+.choice-hit {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  cursor: default;
+}
+label.choice-hit {
+  cursor: pointer;
+}
+.choice-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.type-item {
+  font: 600 20px/1.25 var(--font-display);
+}
+.choice-number {
+  min-width: 1.6em;
+  color: var(--color-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.choice-badge {
+  min-width: 4.5em;
+  text-align: right;
+}
+.choice-slot {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.choice-mark {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-accent-brass);
+}
+/* The target: text badge, weight and a left accent, distinct from a provisional choice. */
+.choice-row.is-target {
+  background: var(--color-accent-oxblood-tint);
+  border-left-color: var(--color-accent-oxblood);
+}
+.choice-row.is-target .choice-badge {
+  color: var(--color-accent-oxblood);
+}
+.choice-row.is-target .choice-label {
+  font-weight: 700;
+}
+/* A provisional choice: dashed brass border and a "Selected" badge. */
+.choice-row.is-selected {
+  background: var(--color-accent-brass-tint);
+  border-style: dashed;
+  border-color: var(--color-accent-brass);
+}
+.choice-row.is-selected .choice-badge {
+  color: var(--color-accent-brass);
+}
+.choice-row.is-me .choice-badge {
+  color: var(--color-ink-secondary);
+}
+.round-footer {
+  min-height: calc(50px + var(--space-3) * 2);
+}
+
 /* Countdown (minimal WF-05), over the lobby */
 .type-countdown {
   font: 700 72px/1 var(--font-display);
