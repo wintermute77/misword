@@ -5,7 +5,10 @@ import {
   addPlayer,
   connect,
   createSession,
+  chooseItem,
+  chooseSuspect,
   disconnect,
+  endClues,
   endCountdown,
   nextDeadline,
   startRound,
@@ -21,6 +24,7 @@ import {
 } from '../shared/protocol.ts'
 import itemsCsv from '../../data/items.csv?raw'
 import { parseItemBank, type ItemSet } from '../game/items.ts'
+import type { Round } from '../game/round.ts'
 import { hashCredential, newCredential, secureRandom } from './crypto.ts'
 import { registryFor } from './registry.ts'
 
@@ -148,6 +152,26 @@ export class Session extends DurableObject<Env> {
       if (result.ok) await this.update(result.state)
       else this.reject(ws, current, playerId, parsed.type, result.reason)
     }
+    if (parsed.type === 'chooseSuspect' || parsed.type === 'chooseItem') {
+      const result =
+        parsed.type === 'chooseSuspect'
+          ? chooseSuspect(current, playerId, parsed)
+          : chooseItem(current, playerId, parsed)
+      if (!result.ok) {
+        this.reject(ws, current, playerId, parsed.type, result.reason)
+        return
+      }
+      // A choice is private, so only the chooser's own sockets hear about it.
+      await this.ctx.storage.put(STATE_KEY, result.state)
+      this.broadcast(result.state, playerId)
+      return
+    }
+    if (parsed.type === 'endClues') {
+      const result = endClues(current, playerId, parsed)
+      if (result.ok) await this.update(result.state)
+      else this.reject(ws, current, playerId, parsed.type, result.reason)
+      return
+    }
     if (parsed.type === 'updateIdentity') {
       // Always the socket's own player, so no one can change another player (ticket 06).
       const { requestId, handle, icon } = parsed
@@ -268,11 +292,13 @@ export class Session extends DurableObject<Env> {
     else await this.ctx.storage.setAlarm(deadline)
   }
 
-  // Sends each authenticated socket its own player's projection; never the raw state.
-  private broadcast(state: SessionState): void {
+  // Sends each authenticated socket its own player's projection, never the raw state; or only
+  // one player's sockets.
+  private broadcast(state: SessionState, onlyPlayerId?: string): void {
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = ws.deserializeAttachment() as SocketAttachment | null
       if (!attachment?.playerId) continue
+      if (onlyPlayerId && attachment.playerId !== onlyPlayerId) continue
       if (!state.connections.some((c) => c.connectionId === attachment.connectionId)) continue
       this.send(ws, this.snapshotFor(state, attachment.playerId))
     }
@@ -298,10 +324,13 @@ export class Session extends DurableObject<Env> {
       ({
         roundNumber: 0,
         countdownEndsAt: null,
-        round: null,
         usedItemSetIds: [],
         boostedPlayerIds: [],
         ...stored,
+        // Rounds saved before ticket 11 have no choices.
+        round: stored.round
+          ? { suspects: {}, guess: null, ...(stored.round as Partial<Round>) }
+          : null,
         players: (stored.players ?? []).map((p) => ({ ...p, guesserCount: p.guesserCount ?? 0 })),
       } as SessionState)
     )

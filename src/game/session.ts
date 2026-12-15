@@ -238,3 +238,83 @@ export function endCountdown(state: SessionState, now: number): SessionState {
 export function nextDeadline(state: SessionState): number | null {
   return state.phase === 'countdown' ? state.countdownEndsAt : null
 }
+
+// Choices are made in the clue phase and may change during voting until confirmed (ticket 12).
+const CHOICE_PHASES: readonly SessionPhase[] = ['clues', 'voting']
+
+export type ChoiceRefusal =
+  | 'wrong-phase'
+  | 'wrong-round'
+  | 'not-in-round'
+  | 'wrong-role'
+  | 'self'
+  | 'not-a-participant'
+  | 'bad-index'
+export type ChoiceResult = { ok: true; state: SessionState } | { ok: false; reason: ChoiceRefusal }
+
+function choiceRound(state: SessionState, playerId: string, roundNumber: number) {
+  if (!CHOICE_PHASES.includes(state.phase) || !state.round) return 'wrong-phase' as const
+  if (state.round.number !== roundNumber) return 'wrong-round' as const
+  if (!state.round.participants.includes(playerId)) return 'not-in-round' as const
+  return state.round
+}
+
+// An insider's provisional suspect, replacing any earlier one (ticket 11, Scenarios 4 and 6).
+export function chooseSuspect(
+  state: SessionState,
+  playerId: string,
+  request: { round: number; playerId: string },
+): ChoiceResult {
+  const round = choiceRound(state, playerId, request.round)
+  if (typeof round === 'string') return { ok: false, reason: round }
+  if (round.guesserId === playerId) return { ok: false, reason: 'wrong-role' }
+  if (request.playerId === playerId) return { ok: false, reason: 'self' }
+  if (!round.participants.includes(request.playerId)) {
+    return { ok: false, reason: 'not-a-participant' }
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      round: { ...round, suspects: { ...round.suspects, [playerId]: request.playerId } },
+    },
+  }
+}
+
+// The guesser's provisional item, replacing any earlier one (ticket 11, Scenarios 5 and 7).
+export function chooseItem(
+  state: SessionState,
+  playerId: string,
+  request: { round: number; index: number },
+): ChoiceResult {
+  const round = choiceRound(state, playerId, request.round)
+  if (typeof round === 'string') return { ok: false, reason: round }
+  if (round.guesserId !== playerId) return { ok: false, reason: 'wrong-role' }
+  if (
+    !Number.isInteger(request.index) ||
+    request.index < 0 ||
+    request.index >= round.items.length
+  ) {
+    return { ok: false, reason: 'bad-index' }
+  }
+  return {
+    ok: true,
+    state: { ...state, revision: state.revision + 1, round: { ...round, guess: request.index } },
+  }
+}
+
+// The session owner ends the clue phase; every choice is kept (ticket 11, Scenarios 10 and 11).
+// A repeated request finds the phase already moved on.
+export function endClues(
+  state: SessionState,
+  playerId: string,
+  request: { round: number },
+):
+  | { ok: true; state: SessionState }
+  | { ok: false; reason: 'not-owner' | 'wrong-phase' | 'wrong-round' } {
+  if (playerId !== state.ownerId) return { ok: false, reason: 'not-owner' }
+  if (state.phase !== 'clues' || !state.round) return { ok: false, reason: 'wrong-phase' }
+  if (state.round.number !== request.round) return { ok: false, reason: 'wrong-round' }
+  return { ok: true, state: { ...state, phase: 'voting', revision: state.revision + 1 } }
+}

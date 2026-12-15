@@ -8,7 +8,7 @@ import { loadCredential, saveCredential } from './credentials.ts'
 import { messageFor } from './join-messages.ts'
 import { LiveAnnouncer } from './LiveAnnouncer.tsx'
 import { LobbyScreen } from './Lobby.tsx'
-import { RoundHoldingScreen } from './RoundScreen.tsx'
+import { RoundScreen } from './RoundScreen.tsx'
 import { navigate } from './routing.ts'
 import { phaseLabel } from './snapshot.ts'
 import { useSessionSocket, type ConnectionStatus } from './useSessionSocket.ts'
@@ -115,7 +115,7 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
     return (
       <>
         <LiveAnnouncer message={`Phase: ${phaseLabel(view.phase)}`} />
-        <RoundHoldingScreen view={view} round={view.round} />
+        <RoundScreen view={view} round={view.round} send={send} />
       </>
     )
   }

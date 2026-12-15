@@ -15,6 +15,9 @@ export interface Round {
   // Chosen by weighted random selection (ticket 09). Only the guesser may learn this before the
   // reveal.
   guesserId: string
+  // Provisional choices (ticket 11): each insider's suspect, and the guesser's item index.
+  suspects: Record<string, string>
+  guess: number | null
 }
 
 // Fisher–Yates shuffle with the given random source.
@@ -46,5 +49,7 @@ export function setUpRound(input: {
     targetIndex: Math.floor(input.random.target() * count) % count,
     speakingOrder: shuffle(input.participants, input.random.order),
     guesserId: input.guesserId,
+    suspects: {},
+    guess: null,
   }
 }

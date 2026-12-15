@@ -46,5 +46,9 @@ function roundFor(state: SessionState, viewerId: string): RoundView | null {
     speakingOrder: [...round.speakingOrder],
     role: isGuesser ? 'guesser' : 'insider',
     targetIndex: isGuesser ? null : round.targetIndex,
+    // Only the viewer's own choice (Scenario 9). Both fields are always present, so the payload
+    // has the same shape for both roles.
+    selectedPlayerId: isGuesser ? null : (round.suspects[viewerId] ?? null),
+    selectedItemIndex: isGuesser ? round.guess : null,
   }
 }

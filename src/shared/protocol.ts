@@ -34,6 +34,9 @@ export const RoundView = z.object({
   role: z.enum(['insider', 'guesser']),
   // The target item's index for insiders; null for the guesser.
   targetIndex: z.number().int().nullable(),
+  // The viewer's own provisional choice: a suspect for insiders, an item index for the guesser.
+  selectedPlayerId: z.string().nullable(),
+  selectedItemIndex: z.number().int().nullable(),
 })
 export type RoundView = z.infer<typeof RoundView>
 
@@ -81,6 +84,19 @@ export const ClientMessage = z.discriminatedUnion('type', [
     type: z.literal('startRound'),
     expectedRevision: z.number().int().nonnegative(),
   }),
+  // Provisional choices and ending the clue phase (ticket 11). They name the round, not a
+  // revision, so other players' taps never make them stale.
+  z.object({
+    type: z.literal('chooseSuspect'),
+    round: z.number().int().positive(),
+    playerId: z.string().max(100),
+  }),
+  z.object({
+    type: z.literal('chooseItem'),
+    round: z.number().int().positive(),
+    index: z.number().int(),
+  }),
+  z.object({ type: z.literal('endClues'), round: z.number().int().positive() }),
   // A player changes their own handle and icon (ticket 06). It names no player: it always
   // applies to the socket's own player.
   z.object({
