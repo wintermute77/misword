@@ -270,3 +270,25 @@ body {
   border-radius: var(--radius-pill);
   padding: 2px var(--space-2);
 }
+
+/* Join form (WF-02): one input drawn as four 52px cells.
+   JetBrains Mono digits are 0.6em wide, so spacing of (52px - 0.6em) puts one digit per cell. */
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.code-input {
+  width: calc(4 * 52px + 2px);
+  padding: 0 0 0 calc((52px - 0.6em) / 2);
+  letter-spacing: calc(52px - 0.6em);
+  text-align: left;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0 51px,
+    var(--color-border-hairline) 51px 52px
+  );
+}
+.code-input[aria-invalid='true'] {
+  border-bottom-color: var(--color-accent-crimson);
+}

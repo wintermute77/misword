@@ -13,6 +13,7 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
     you: viewerId,
     players: state.players.map((p) => ({
       id: p.id,
+      membership: p.membership,
       handle: p.handle,
       icon: p.icon,
       score: p.score,

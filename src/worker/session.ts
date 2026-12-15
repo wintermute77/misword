@@ -1,7 +1,13 @@
 import { DurableObject } from 'cloudflare:workers'
 import { generateIdentity } from '../game/identity.ts'
 import { projectFor } from '../game/projection.ts'
-import { connect, createSession, disconnect, type SessionState } from '../game/session.ts'
+import {
+  addPlayer,
+  connect,
+  createSession,
+  disconnect,
+  type SessionState,
+} from '../game/session.ts'
 import {
   CLOSE_INVALID_CREDENTIAL,
   ClientMessage,
@@ -15,16 +21,22 @@ import { registryFor } from './registry.ts'
 const STATE_KEY = 'state'
 // Credential hash -> player ID. Kept outside the game state, so projections can't include it.
 const CREDENTIALS_KEY = 'credentials'
-// The create() result, kept only until the owner's first connection, so that a repeated
-// create request can return the same credential.
-const PENDING_CREATION_KEY = 'pendingCreation'
+// requestId -> player ID, for every create or join request, so a repeat never adds a player.
+const REQUESTS_KEY = 'requests'
+// Player ID -> plaintext credential, kept only until that player's first connection, so that a
+// repeated request can return the same credential (ADR 9).
+const PENDING_KEY = 'pendingCredentials'
 
-export interface CreatedSession {
+export interface IssuedPlayer {
   sessionId: string
   code: string
   playerId: string
   credential: string
 }
+
+export type JoinResult =
+  | { ok: true; issued: IssuedPlayer }
+  | { ok: false; reason: 'not-found' | 'ended' | 'full' | 'used' }
 
 interface SocketAttachment {
   connectionId: string
@@ -43,30 +55,45 @@ export class Session extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG))
   }
 
-  // Creates the session with its owner. Called by the Worker for POST /api/sessions.
-  // Returns the same result if called again before the owner connects, or null afterwards.
-  async create(sessionId: string): Promise<CreatedSession | null> {
+  // Creates the session with its owner (ticket 03). Returns the same result for a repeated
+  // request until the owner connects, then null.
+  async create(sessionId: string, requestId: string): Promise<IssuedPlayer | null> {
     // Block other events while awaiting the registry, so two concurrent requests can't both create.
     return this.ctx.blockConcurrencyWhile(async () => {
       if (await this.load()) {
-        return (await this.ctx.storage.get<CreatedSession>(PENDING_CREATION_KEY)) ?? null
+        const repeat = await this.repeatedRequest(requestId)
+        return repeat?.ok ? repeat.issued : null
       }
       const code = await registryFor(this.env).claim(sessionId)
       const playerId = crypto.randomUUID()
-      const credential = newCredential()
       const state = createSession({
         sessionId,
         code,
         owner: { id: playerId, ...generateIdentity(Math.random) },
         now: Date.now(),
       })
-      const created: CreatedSession = { sessionId, code, playerId, credential }
-      await this.ctx.storage.put({
-        [STATE_KEY]: state,
-        [CREDENTIALS_KEY]: { [await hashCredential(credential)]: playerId },
-        [PENDING_CREATION_KEY]: created,
-      })
-      return created
+      return this.issue(state, requestId, playerId)
+    })
+  }
+
+  // Adds a new player (ticket 04). Idempotent per requestId, like create().
+  async join(requestId: string): Promise<JoinResult> {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const current = await this.load()
+      if (!current) return { ok: false, reason: 'not-found' }
+      const repeat = await this.repeatedRequest(requestId)
+      if (repeat) return repeat
+
+      const playerId = crypto.randomUUID()
+      const identity = generateIdentity(
+        Math.random,
+        current.players.map((p) => p.handle),
+      )
+      const added = addPlayer(current, { id: playerId, ...identity }, Date.now())
+      if (!added.ok) return added
+      const issued = await this.issue(added.state, requestId, playerId)
+      this.broadcast(added.state)
+      return { ok: true, issued }
     })
   }
 
@@ -101,12 +128,46 @@ export class Session extends DurableObject<Env> {
     await this.dropSocket(ws)
   }
 
+  // Saves the new state with a fresh credential for the player, recording the request.
+  private async issue(
+    state: SessionState,
+    requestId: string,
+    playerId: string,
+  ): Promise<IssuedPlayer> {
+    const credential = newCredential()
+    const credentials = await this.getMap(CREDENTIALS_KEY)
+    const requests = await this.getMap(REQUESTS_KEY)
+    const pending = await this.getMap(PENDING_KEY)
+    credentials[await hashCredential(credential)] = playerId
+    requests[requestId] = playerId
+    pending[playerId] = credential
+    await this.ctx.storage.put({
+      [STATE_KEY]: state,
+      [CREDENTIALS_KEY]: credentials,
+      [REQUESTS_KEY]: requests,
+      [PENDING_KEY]: pending,
+    })
+    return { sessionId: state.sessionId, code: state.code, playerId, credential }
+  }
+
+  // For a request seen before: the same player again, or 'used' once that player has connected.
+  private async repeatedRequest(requestId: string): Promise<JoinResult | null> {
+    const playerId = (await this.getMap(REQUESTS_KEY))[requestId]
+    if (!playerId) return null
+    const credential = (await this.getMap(PENDING_KEY))[playerId]
+    const current = await this.load()
+    if (!credential || !current) return { ok: false, reason: 'used' }
+    return {
+      ok: true,
+      issued: { sessionId: current.sessionId, code: current.code, playerId, credential },
+    }
+  }
+
   private async hello(ws: WebSocket, credential: string): Promise<void> {
     const attachment = ws.deserializeAttachment() as SocketAttachment
     if (attachment.playerId) return
 
-    const credentials = (await this.ctx.storage.get<Record<string, string>>(CREDENTIALS_KEY)) ?? {}
-    const playerId = credentials[await hashCredential(credential)]
+    const playerId = (await this.getMap(CREDENTIALS_KEY))[await hashCredential(credential)]
     const current = await this.load()
     if (!playerId || !current) {
       ws.close(CLOSE_INVALID_CREDENTIAL, 'Invalid credential')
@@ -114,7 +175,11 @@ export class Session extends DurableObject<Env> {
     }
 
     ws.serializeAttachment({ ...attachment, playerId } satisfies SocketAttachment)
-    await this.ctx.storage.delete(PENDING_CREATION_KEY)
+    const pending = await this.getMap(PENDING_KEY)
+    if (playerId in pending) {
+      delete pending[playerId]
+      await this.ctx.storage.put(PENDING_KEY, pending)
+    }
     await this.update(connect(current, { connectionId: attachment.connectionId, playerId }))
   }
 
@@ -150,6 +215,10 @@ export class Session extends DurableObject<Env> {
 
   private load(): Promise<SessionState | undefined> {
     return this.ctx.storage.get<SessionState>(STATE_KEY)
+  }
+
+  private async getMap(key: string): Promise<Record<string, string>> {
+    return (await this.ctx.storage.get<Record<string, string>>(key)) ?? {}
   }
 }
 
