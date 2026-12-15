@@ -279,7 +279,9 @@ export class Session extends DurableObject<Env> {
         countdownEndsAt: null,
         round: null,
         usedItemSetIds: [],
+        boostedPlayerIds: [],
         ...stored,
+        players: (stored.players ?? []).map((p) => ({ ...p, guesserCount: p.guesserCount ?? 0 })),
       } as SessionState)
     )
   }

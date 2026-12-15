@@ -12,6 +12,9 @@ export interface Round {
   targetIndex: number
   // Player IDs in speaking order.
   speakingOrder: string[]
+  // Chosen by weighted random selection (ticket 09). Only the guesser may learn this before the
+  // reveal.
+  guesserId: string
 }
 
 // Fisher–Yates shuffle with the given random source.
@@ -32,6 +35,7 @@ export function setUpRound(input: {
   participants: readonly string[]
   itemSet: ItemSet
   random: { target: () => number; order: () => number }
+  guesserId: string
 }): Round {
   const count = input.itemSet.items.length
   return {
@@ -41,5 +45,6 @@ export function setUpRound(input: {
     items: [...input.itemSet.items],
     targetIndex: Math.floor(input.random.target() * count) % count,
     speakingOrder: shuffle(input.participants, input.random.order),
+    guesserId: input.guesserId,
   }
 }

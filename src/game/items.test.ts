@@ -95,6 +95,7 @@ describe('setUpRound', () => {
       participants: players,
       itemSet,
       random: { target: seeded(target), order: seeded(order) },
+      guesserId: 'p1',
     })
 
   // Scenario 3.

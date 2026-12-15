@@ -1,6 +1,7 @@
 import type { Membership, SessionPhase } from '../shared/protocol.ts'
 import { checkIdentity, type Identity, type IdentityRefusal } from './identity.ts'
 import { chooseItemSet, type ItemSet } from './items.ts'
+import { chooseGuesser } from './guesser.ts'
 import { setUpRound, type Round } from './round.ts'
 
 // Authoritative session state. It lives only on the server; clients receive projections of it.
@@ -23,6 +24,8 @@ export interface Player {
   icon: string
   score: number
   joinedAt: number
+  // Completed, non-voided rounds as the guesser (ticket 09). Server only.
+  guesserCount: number
   membership: Membership
 }
 
@@ -49,6 +52,9 @@ export interface SessionState {
   round: Round | null
   // IDs of the item sets revealed in this session (ticket 08).
   usedItemSetIds: string[]
+  // Insiders who voted for the wrong player in the immediately preceding completed round, so get
+  // the voting modifier when the next guesser is chosen (ticket 09). Server only.
+  boostedPlayerIds: string[]
 }
 
 export interface NewPlayer {
@@ -69,12 +75,15 @@ export function createSession(input: {
     phase: 'lobby',
     revision: 0,
     ownerId: input.owner.id,
-    players: [{ ...input.owner, score: 0, joinedAt: input.now, membership: 'active' }],
+    players: [
+      { ...input.owner, score: 0, joinedAt: input.now, membership: 'active', guesserCount: 0 },
+    ],
     connections: [],
     roundNumber: 0,
     countdownEndsAt: null,
     round: null,
     usedItemSetIds: [],
+    boostedPlayerIds: [],
   }
 }
 
@@ -90,7 +99,10 @@ export function addPlayer(state: SessionState, player: NewPlayer, now: number): 
     state: {
       ...state,
       revision: state.revision + 1,
-      players: [...state.players, { ...player, score: 0, joinedAt: now, membership }],
+      players: [
+        ...state.players,
+        { ...player, score: 0, joinedAt: now, membership, guesserCount: 0 },
+      ],
     },
   }
 }
@@ -174,7 +186,9 @@ export function startRound(
         number: roundNumber,
         participants,
         itemSet,
+        // Each of these is a separate draw, so none can hint at another.
         random: { target: setup.random, order: setup.random },
+        guesserId: chooseGuesser(participants, state, setup.random),
       }),
       // Once every set has been used, they all become available again (Scenario 6).
       usedItemSetIds: exhausted ? [] : state.usedItemSetIds,
