@@ -131,6 +131,8 @@ describe('end of the countdown (ticket 10)', () => {
         targetIndex: isGuesser ? null : round.targetIndex,
         selectedPlayerId: null,
         selectedItemIndex: null,
+        confirmed: false,
+        confirmedCount: null,
       })
     }
     let lateView = lateSocket.views.at(-1)!

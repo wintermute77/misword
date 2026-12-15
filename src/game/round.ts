@@ -18,6 +18,8 @@ export interface Round {
   // Provisional choices (ticket 11): each insider's suspect, and the guesser's item index.
   suspects: Record<string, string>
   guess: number | null
+  // Participants whose choice is confirmed and locked (ticket 12), in order of confirmation.
+  confirmed: string[]
 }
 
 // Fisher–Yates shuffle with the given random source.
@@ -51,5 +53,6 @@ export function setUpRound(input: {
     guesserId: input.guesserId,
     suspects: {},
     guess: null,
+    confirmed: [],
   }
 }

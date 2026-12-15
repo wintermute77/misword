@@ -7,6 +7,7 @@ import {
   createSession,
   chooseItem,
   chooseSuspect,
+  confirmChoice,
   disconnect,
   endClues,
   endCountdown,
@@ -163,7 +164,29 @@ export class Session extends DurableObject<Env> {
       }
       // A choice is private, so only the chooser's own sockets hear about it.
       await this.ctx.storage.put(STATE_KEY, result.state)
-      this.broadcast(result.state, playerId)
+      this.broadcast(result.state, [playerId])
+      return
+    }
+    if (parsed.type === 'confirmChoice') {
+      const { requestId } = parsed
+      const result = confirmChoice(current, playerId, parsed)
+      if (!result.ok) {
+        this.send(ws, { type: 'rejected', intent: parsed.type, reason: result.reason, requestId })
+        return
+      }
+      if (result.changed) {
+        if (result.state.phase !== current.phase) {
+          // Voting closed: everyone moves on.
+          await this.update(result.state)
+        } else {
+          // Only players who have confirmed learn the new count, so its timing reveals nothing
+          // to players still voting (ticket 12, Scenarios 12 and 13).
+          await this.ctx.storage.put(STATE_KEY, result.state)
+          this.broadcast(result.state, result.state.round!.confirmed)
+        }
+      }
+      // The snapshot goes first, so the choice shows as locked when the reply arrives.
+      this.send(ws, { type: 'accepted', requestId })
       return
     }
     if (parsed.type === 'endClues') {
@@ -294,11 +317,11 @@ export class Session extends DurableObject<Env> {
 
   // Sends each authenticated socket its own player's projection, never the raw state; or only
   // one player's sockets.
-  private broadcast(state: SessionState, onlyPlayerId?: string): void {
+  private broadcast(state: SessionState, onlyPlayerIds?: readonly string[]): void {
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = ws.deserializeAttachment() as SocketAttachment | null
       if (!attachment?.playerId) continue
-      if (onlyPlayerId && attachment.playerId !== onlyPlayerId) continue
+      if (onlyPlayerIds && !onlyPlayerIds.includes(attachment.playerId)) continue
       if (!state.connections.some((c) => c.connectionId === attachment.connectionId)) continue
       this.send(ws, this.snapshotFor(state, attachment.playerId))
     }
@@ -329,7 +352,7 @@ export class Session extends DurableObject<Env> {
         ...stored,
         // Rounds saved before ticket 11 have no choices.
         round: stored.round
-          ? { suspects: {}, guess: null, ...(stored.round as Partial<Round>) }
+          ? { suspects: {}, guess: null, confirmed: [], ...(stored.round as Partial<Round>) }
           : null,
         players: (stored.players ?? []).map((p) => ({ ...p, guesserCount: p.guesserCount ?? 0 })),
       } as SessionState)

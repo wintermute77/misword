@@ -10,6 +10,7 @@ import {
   eligiblePlayers,
   chooseItem,
   chooseSuspect,
+  confirmChoice,
   endClues,
   endCountdown,
   nextDeadline,
@@ -340,6 +341,7 @@ describe('updateIdentity (ticket 06)', () => {
           guesserId: 'p1',
           suspects: {},
           guess: null,
+          confirmed: [],
         },
       }
       expect(change('Night Owl', '🦉', 'p2', state)).toEqual({ ok: false, reason: 'not-allowed' })
@@ -646,6 +648,8 @@ describe('clue phase choices (ticket 11)', () => {
       }
       const keys = Object.keys(view.round!).sort()
       expect(keys).toEqual([
+        'confirmed',
+        'confirmedCount',
         'items',
         'number',
         'role',
@@ -669,5 +673,100 @@ describe('clue phase choices (ticket 11)', () => {
     expect(endClues(voting, 'p1', { round: 1 })).toEqual({ ok: false, reason: 'wrong-phase' })
     // Choices may still change during voting (until ticket 12's confirmation).
     expect(chooseSuspect(voting, insiders[0], { round: 1, playerId: guesser }).ok).toBe(true)
+  })
+
+  // Ticket 12.
+  describe('confirming in the voting phase', () => {
+    const voting = () => {
+      const { state, guesser, insiders } = inClues()
+      return { state: ok(endClues(state, 'p1', { round: 1 })), guesser, insiders }
+    }
+    const confirm = (
+      state: SessionState,
+      id: string,
+      choice: { playerId?: string; index?: number },
+    ) => confirmChoice(state, id, { round: 1, ...choice })
+
+    // Scenarios 1, 2 and 8.
+    it('records and locks a vote and a guess, the session owner included', () => {
+      const { state, guesser, insiders } = voting()
+      let next = ok(confirm(state, insiders[0], { playerId: guesser }))
+      next = ok(confirm(next, guesser, { index: 2 }))
+      expect(next.round!.suspects[insiders[0]]).toBe(guesser)
+      expect(next.round!.guess).toBe(2)
+      expect(next.round!.confirmed).toEqual([insiders[0], guesser])
+      expect(next.phase).toBe('voting')
+    })
+
+    // Scenario 3.
+    it('lets a player change their choice before confirming', () => {
+      const { state, guesser, insiders } = voting()
+      const changed = ok(chooseSuspect(state, insiders[0], { round: 1, playerId: insiders[1] }))
+      expect(
+        ok(chooseSuspect(changed, insiders[0], { round: 1, playerId: guesser })).round!.suspects[
+          insiders[0]
+        ],
+      ).toBe(guesser)
+    })
+
+    // Scenarios 4 and 5.
+    it('refuses a confirmation with no choice, or a vote for yourself', () => {
+      const { state, insiders } = voting()
+      expect(confirm(state, insiders[0], {})).toEqual({ ok: false, reason: 'no-choice' })
+      expect(confirm(state, insiders[0], { playerId: insiders[0] })).toEqual({
+        ok: false,
+        reason: 'self',
+      })
+    })
+
+    // Scenarios 6 and 7.
+    it('locks a confirmed choice, and treats a repeat as no change', () => {
+      const { state, guesser, insiders } = voting()
+      const confirmed = ok(confirm(state, insiders[0], { playerId: guesser }))
+      expect(chooseSuspect(confirmed, insiders[0], { round: 1, playerId: insiders[1] })).toEqual({
+        ok: false,
+        reason: 'confirmed',
+      })
+      expect(confirm(confirmed, insiders[0], { playerId: insiders[1] })).toEqual({
+        ok: false,
+        reason: 'confirmed',
+      })
+      const repeat = confirm(confirmed, insiders[0], { playerId: guesser })
+      expect(repeat).toEqual({ ok: true, state: confirmed, changed: false })
+    })
+
+    it('refuses a confirmation outside voting', () => {
+      const { state, guesser } = inClues()
+      expect(confirm(state, guesser, { index: 0 })).toEqual({ ok: false, reason: 'wrong-phase' })
+    })
+
+    // Scenarios 9 and 11.
+    it('closes voting on the last confirmation, and not before, connected or not', () => {
+      const { state, guesser, insiders } = voting()
+      // insiders[2] disconnects; voting still waits for them.
+      let next = disconnect(state, insiders[2])
+      next = ok(confirm(next, guesser, { index: 1 }))
+      next = ok(confirm(next, insiders[0], { playerId: guesser }))
+      next = ok(confirm(next, insiders[1], { playerId: insiders[0] }))
+      expect(next.phase).toBe('voting')
+      next = ok(confirm(next, insiders[2], { playerId: guesser }))
+      expect(next.phase).toBe('interRound')
+      expect(next.round!.confirmed).toHaveLength(4)
+    })
+
+    // Scenarios 12 and 13.
+    it('tells only confirmed players the count, and no one who has confirmed', () => {
+      const { state, guesser, insiders } = voting()
+      const next = ok(
+        confirm(ok(confirm(state, guesser, { index: 1 })), insiders[0], { playerId: guesser }),
+      )
+      expect(projectFor(next, guesser).round).toMatchObject({ confirmed: true, confirmedCount: 2 })
+      expect(projectFor(next, insiders[1]).round).toMatchObject({
+        confirmed: false,
+        confirmedCount: null,
+      })
+      const payload = JSON.stringify(projectFor(next, insiders[1]))
+      expect(payload).not.toContain('"selectedItemIndex":1')
+    })
   })
 })

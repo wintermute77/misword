@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerView, RoundView, SessionView } from '../shared/protocol.ts'
-import { RoundScreen } from './RoundScreen.tsx'
+import { CONFIRM_FAILED, RoundScreen } from './RoundScreen.tsx'
+import type { RequestResult } from './useSessionSocket.ts'
 
 // Ticket 11: the clue screens (WF-06A, WF-06B), and the same screen during voting.
 
@@ -26,6 +27,8 @@ const roundFor = (role: RoundView['role'], extra: Partial<RoundView> = {}): Roun
   targetIndex: role === 'insider' ? 0 : null,
   selectedPlayerId: null,
   selectedItemIndex: null,
+  confirmed: false,
+  confirmedCount: null,
   ...extra,
 })
 const viewFor = (round: RoundView, extra: Partial<SessionView> = {}): SessionView => ({
@@ -42,12 +45,20 @@ const viewFor = (round: RoundView, extra: Partial<SessionView> = {}): SessionVie
   ...extra,
 })
 
-function show(round: RoundView, extra: Partial<SessionView> = {}) {
+function show(
+  round: RoundView,
+  extra: Partial<SessionView> = {},
+  reply: () => Promise<RequestResult> = () => new Promise(() => {}),
+) {
   const send = vi.fn(() => true)
-  const result = render(<RoundScreen view={viewFor(round, extra)} round={round} send={send} />)
+  const request = vi.fn(reply)
+  const screenFor = (r: RoundView, e: Partial<SessionView>) => (
+    <RoundScreen view={viewFor(r, e)} round={r} send={send} request={request} />
+  )
+  const result = render(screenFor(round, extra))
   const rerender = (r: RoundView, e: Partial<SessionView> = {}) =>
-    result.rerender(<RoundScreen view={viewFor(r, { ...extra, ...e })} round={r} send={send} />)
-  return { send, rerender, container: result.container }
+    result.rerender(screenFor(r, { ...extra, ...e }))
+  return { send, request, rerender, container: result.container }
 }
 const itemRows = () =>
   within(screen.getByRole('heading', { name: 'Items' }).parentElement!).getAllByRole('listitem')
@@ -204,5 +215,94 @@ describe('both roles', () => {
     const { container } = show(roundFor('insider'))
     const live = container.querySelectorAll('[role="status"], [role="alert"], [aria-live]')
     for (const region of live) expect(region.textContent).not.toMatch(/insider|guesser|target/i)
+  })
+})
+
+describe('voting (ticket 12)', () => {
+  const VOTING = { phase: 'voting' as const }
+
+  // Scenarios 14, 16 and 17.
+  it('names the choice on the confirm button, and disables it with no choice', () => {
+    show(roundFor('insider'), VOTING)
+    expect(screen.getByRole('button', { name: 'Confirm vote' })).toHaveProperty('disabled', true)
+    cleanup()
+    show(roundFor('insider', { selectedPlayerId: 'p2' }), VOTING)
+    expect(screen.getByRole('button', { name: 'Confirm vote: Puzzled Panda' })).toHaveProperty(
+      'disabled',
+      false,
+    )
+    cleanup()
+    show(roundFor('guesser', { selectedItemIndex: 3 }), VOTING)
+    expect(screen.getByRole('button', { name: 'Confirm guess: Fortress' })).toBeTruthy()
+  })
+
+  // Scenario 15: a new tap renames the button at once.
+  it('follows a changed choice before confirming', () => {
+    show(roundFor('guesser', { selectedItemIndex: 3 }), VOTING)
+    fireEvent.click(screen.getByRole('radio', { name: /Palace/ }))
+    expect(screen.getByRole('button', { name: 'Confirm guess: Palace' })).toBeTruthy()
+  })
+
+  // Scenarios 18 and 19.
+  it('sends the choice it names once, and locks it only when the server says so', () => {
+    const { request, rerender } = show(roundFor('insider', { selectedPlayerId: 'p2' }), VOTING)
+    const button = screen.getByRole('button', { name: 'Confirm vote: Puzzled Panda' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'confirmChoice', round: 4, playerId: 'p2' }),
+    )
+    expect(button).toHaveProperty('disabled', true)
+    // Still pending: not shown as confirmed.
+    expect(screen.queryByText('Confirmed')).toBeNull()
+
+    rerender(roundFor('insider', { selectedPlayerId: 'p2', confirmed: true, confirmedCount: 1 }), {
+      revision: 11,
+    })
+    expect(orderRows()[2]!.className).toContain('is-confirmed')
+    expect(within(orderRows()[2]!).getByText('Confirmed')).toBeTruthy()
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveProperty('disabled', true)
+    expect(orderRows()[0]!.className).toContain('is-locked')
+  })
+
+  // Scenarios 20 and 26.
+  it('shows an announced error and allows a retry when the confirmation fails', async () => {
+    const { request } = show(roundFor('guesser', { selectedItemIndex: 1 }), VOTING, async () => ({
+      ok: false,
+      reason: 'timeout',
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm guess: Prison' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(CONFIRM_FAILED)
+    expect(screen.queryByText('Confirmed')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm guess: Prison' }))
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  // Scenarios 21–23.
+  it('shows the waiting state with a count and no names once confirmed', () => {
+    show(roundFor('guesser', { selectedItemIndex: 1, confirmed: true, confirmedCount: 2 }), VOTING)
+    const footer = document.querySelector('footer')!
+    expect(footer.textContent).toBe('Confirmed / waiting...2 of 4 confirmed')
+    expect(within(footer).queryByRole('button')).toBeNull()
+  })
+
+  // Scenario 24.
+  it('gives the session owner the same button and nothing to close voting early', () => {
+    show(roundFor('insider', { selectedPlayerId: 'p2' }), VOTING)
+    const buttons = within(document.querySelector('footer')!).getAllByRole('button')
+    expect(buttons.map((b) => b.textContent)).toEqual(['Confirm vote: Puzzled Panda'])
+  })
+
+  // Scenario 16 again: confirming keeps both roles' screens the same shape.
+  it('keeps the structure when a choice is confirmed', () => {
+    const shape = (container: HTMLElement) =>
+      [...container.querySelectorAll('*')]
+        .map((el) => [...el.classList].filter((c) => !c.startsWith('is-')).join('.'))
+        .join(' ')
+    const before = shape(show(roundFor('guesser', { selectedItemIndex: 1 }), VOTING).container)
+    cleanup()
+    const insider = shape(show(roundFor('insider', { selectedPlayerId: 'p2' }), VOTING).container)
+    expect(insider).toBe(before)
   })
 })

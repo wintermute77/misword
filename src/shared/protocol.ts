@@ -37,6 +37,10 @@ export const RoundView = z.object({
   // The viewer's own provisional choice: a suspect for insiders, an item index for the guesser.
   selectedPlayerId: z.string().nullable(),
   selectedItemIndex: z.number().int().nullable(),
+  // Whether the viewer has confirmed their choice (ticket 12).
+  confirmed: z.boolean(),
+  // How many participants have confirmed: only sent to a viewer who has confirmed.
+  confirmedCount: z.number().int().nullable(),
 })
 export type RoundView = z.infer<typeof RoundView>
 
@@ -97,6 +101,15 @@ export const ClientMessage = z.discriminatedUnion('type', [
     index: z.number().int(),
   }),
   z.object({ type: z.literal('endClues'), round: z.number().int().positive() }),
+  // Confirms and locks a choice (ticket 12). It names the choice, so a tap still in flight can't
+  // change what is confirmed: playerId for an insider's vote, index for the guesser's guess.
+  z.object({
+    type: z.literal('confirmChoice'),
+    requestId: z.string().min(1).max(100),
+    round: z.number().int().positive(),
+    playerId: z.string().max(100).optional(),
+    index: z.number().int().optional(),
+  }),
   // A player changes their own handle and icon (ticket 06). It names no player: it always
   // applies to the socket's own player.
   z.object({

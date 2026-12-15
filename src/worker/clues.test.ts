@@ -97,3 +97,69 @@ describe('End clues', () => {
     expect(views[sockets.indexOf(a)]!.round?.selectedPlayerId).toBe(idOf(guesser))
   })
 })
+
+describe('confirming (ticket 12)', () => {
+  async function inVoting() {
+    const round = await inClues()
+    round.sockets[0]!.send({ type: 'endClues', round: 1 })
+    await Promise.all(round.sockets.map((s) => latest(s, (v) => v.phase === 'voting')))
+    return round
+  }
+  const confirm = (socket: Socket, choice: { playerId?: string; index?: number }) => {
+    const requestId = crypto.randomUUID()
+    socket.send({ type: 'confirmChoice', requestId, round: 1, ...choice })
+    return socket.replyTo(requestId)
+  }
+
+  // Scenarios 1, 2, 12 and 13.
+  it('locks a confirmed choice, and tells only confirmed players the count', async () => {
+    const { guesser, insiders, idOf } = await inVoting()
+    const [a, b] = insiders as [Socket, Socket]
+    const before = b.views.at(-1)!.revision
+
+    expect(await confirm(guesser, { index: 1 })).toBe('accepted')
+    // The snapshot arrives before the reply, so the choice already shows as locked.
+    expect(guesser.views.at(-1)!.round).toMatchObject({
+      selectedItemIndex: 1,
+      confirmed: true,
+      confirmedCount: 1,
+    })
+    expect(await confirm(a, { playerId: idOf(guesser) })).toBe('accepted')
+    await latest(guesser, (v) => v.round?.confirmedCount === 2)
+    expect(a.views.at(-1)!.round).toMatchObject({ confirmed: true, confirmedCount: 2 })
+
+    // The player still voting heard nothing.
+    expect(b.views.filter((v) => v.revision > before)).toEqual([])
+
+    // Scenarios 6 and 7.
+    expect(await confirm(guesser, { index: 1 })).toBe('accepted')
+    expect(await confirm(guesser, { index: 3 })).toBe('confirmed')
+    expect(await confirm(b, {})).toBe('no-choice')
+  })
+
+  // Scenarios 9, 10 and 25: two final confirmations at once close voting exactly once.
+  it('closes voting once when the last two confirm at the same moment', async () => {
+    const { sockets, guesser, insiders, idOf } = await inVoting()
+    const [a, b] = insiders as [Socket, Socket]
+    expect(await confirm(guesser, { index: 0 })).toBe('accepted')
+    const replies = await Promise.all([
+      confirm(a, { playerId: idOf(guesser) }),
+      confirm(b, { playerId: idOf(a) }),
+    ])
+    expect(replies).toEqual(['accepted', 'accepted'])
+    for (const socket of sockets) {
+      await latest(socket, (v) => v.phase === 'interRound')
+      const revisions = new Set(
+        socket.views.filter((v) => v.phase === 'interRound').map((v) => v.revision),
+      )
+      expect(revisions.size).toBe(1)
+    }
+    const stub = env.SESSION.get(env.SESSION.idFromString(sockets[0]!.views.at(-1)!.sessionId))
+    const state = await runInDurableObject(stub, async (_instance, ctx) =>
+      ctx.storage.get<SessionState>('state'),
+    )
+    expect(state!.round!.confirmed.slice().sort()).toEqual(
+      state!.round!.participants.slice().sort(),
+    )
+  })
+})
