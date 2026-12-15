@@ -18,7 +18,7 @@ Phase: 5 Refinement
 | 11 | 11-show-the-clue-phase-with-role-specific-screens-and-provisional-choices | User Story | 07 | Clue phase: insider and guesser views, target marker, provisional selections, session owner End clues (WF-06A, WF-06B) | done | |
 | 12 | 12-confirm-votes-and-guesses-and-close-voting-when-all-have-confirmed | User Story | 07 | Voting and confirmation: confirm and lock vote or guess; voting closes automatically when all confirmed (WF-07A, WF-07B, WF-07C) | done | |
 | 13 | 13-score-each-round-and-reveal-the-target-guesser-and-votes | User Story | 07 | Scoring and round reveal: scoring rules, automatic void with fewer than two valid insider votes, reveal screen (WF-08A) | done | |
-| 14 | 14-show-the-leaderboard-and-inter-round-controls-between-rounds | User Story | 07 | Leaderboard and inter-round controls: round change and running total, shared ranks; session owner next round or back to lobby (WF-08B) | in review | |
+| 14 | 14-show-the-leaderboard-and-inter-round-controls-between-rounds | User Story | 07 | Leaderboard and inter-round controls: round change and running total, shared ranks; session owner next round or back to lobby (WF-08B) | done | |
 | 15 | 15-let-players-who-join-during-a-round-wait-for-the-next-round | User Story | 07 | Waiting players: late-join screen, no secrets, take part from next round (WF-09) | in refinement | |
 | 16 | 16-session-control-and-recovery | Epic |  | Session control and recovery (working name): groups tickets 17–21 | in refinement | |
 | 17 | 17-show-a-phase-aware-overflow-menu-and-confirm-irreversible-actions | User Story | 16 | Overflow menu and confirmation dialogs: phase- and ownership-dependent menu, confirmation pattern, How to play view (WF-11, WF-12) | in refinement | |
