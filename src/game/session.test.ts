@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { SessionView } from '../shared/protocol.ts'
 import { ADJECTIVES, ANIMALS, MAX_HANDLE_LENGTH, generateIdentity } from './identity.ts'
 import { projectFor } from './projection.ts'
-import { connect, createSession, disconnect, isConnected } from './session.ts'
+import {
+  MAX_PLAYERS,
+  addPlayer,
+  connect,
+  createSession,
+  disconnect,
+  isConnected,
+  type SessionState,
+} from './session.ts'
 
 // A repeatable stand-in for Math.random.
 function seeded(seed: number): () => number {
@@ -52,7 +60,7 @@ describe('session state', () => {
     const state = fresh()
     expect(state.phase).toBe('lobby')
     expect(state.ownerId).toBe('p1')
-    expect(state.players).toEqual([{ ...owner, score: 0, joinedAt: 1000 }])
+    expect(state.players).toEqual([{ ...owner, score: 0, joinedAt: 1000, membership: 'active' }])
   })
 
   it('tracks several connections per player, and bumps the revision on each change', () => {
@@ -74,6 +82,46 @@ describe('session state', () => {
   })
 })
 
+describe('addPlayer (ticket 04)', () => {
+  const newcomer = (n: number) => ({ id: `p${n}`, handle: `Player ${n}`, icon: '🦊' })
+  const inPhase = (phase: SessionState['phase']): SessionState => ({ ...fresh(), phase })
+
+  it('adds an active player with a score of zero in the lobby, and bumps the revision', () => {
+    const result = addPlayer(fresh(), newcomer(2), 2000)
+    if (!result.ok) throw new Error(result.reason)
+    expect(result.state.revision).toBe(1)
+    expect(result.state.players[1]).toEqual({
+      ...newcomer(2),
+      score: 0,
+      joinedAt: 2000,
+      membership: 'active',
+    })
+  })
+
+  it('adds a waiting player during the countdown, clues and voting phases (Scenario 6)', () => {
+    for (const phase of ['countdown', 'clues', 'voting'] as const) {
+      const result = addPlayer(inPhase(phase), newcomer(2), 2000)
+      expect(result.ok && result.state.players[1]?.membership).toBe('waiting')
+    }
+    const between = addPlayer(inPhase('interRound'), newcomer(2), 2000)
+    expect(between.ok && between.state.players[1]?.membership).toBe('active')
+  })
+
+  it('refuses to add a player to an ended session (Scenario 9)', () => {
+    expect(addPlayer(inPhase('ended'), newcomer(2), 2000)).toEqual({ ok: false, reason: 'ended' })
+  })
+
+  it(`refuses a player beyond ${MAX_PLAYERS}`, () => {
+    let state = fresh()
+    for (let n = 2; n <= MAX_PLAYERS; n++) {
+      const result = addPlayer(state, newcomer(n), 2000)
+      if (!result.ok) throw new Error(result.reason)
+      state = result.state
+    }
+    expect(addPlayer(state, newcomer(99), 2000)).toEqual({ ok: false, reason: 'full' })
+  })
+})
+
 describe('projectFor', () => {
   const state = connect(fresh(), { connectionId: 'c1', playerId: 'p1' })
 
@@ -82,7 +130,15 @@ describe('projectFor', () => {
     expect(view.you).toBe('p1')
     expect(view.code).toBe('0042')
     expect(view.players).toEqual([
-      { id: 'p1', handle: 'Bemused Panda', icon: '🐼', score: 0, isOwner: true, connected: true },
+      {
+        id: 'p1',
+        membership: 'active',
+        handle: 'Bemused Panda',
+        icon: '🐼',
+        score: 0,
+        isOwner: true,
+        connected: true,
+      },
     ])
   })
 

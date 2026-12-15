@@ -1,7 +1,12 @@
-import type { SessionPhase } from '../shared/protocol.ts'
+import type { Membership, SessionPhase } from '../shared/protocol.ts'
 
 // Authoritative session state. It lives only on the server; clients receive projections of it.
 // Credentials are deliberately not part of this state, so no projection can include them.
+
+export const MAX_PLAYERS = 12
+
+// A player who joins in these phases waits for the next round (ticket 04, Scenario 6).
+const ROUND_PHASES: readonly SessionPhase[] = ['countdown', 'clues', 'voting']
 
 export interface Player {
   id: string
@@ -9,6 +14,7 @@ export interface Player {
   icon: string
   score: number
   joinedAt: number
+  membership: Membership
 }
 
 export interface Connection {
@@ -46,8 +52,25 @@ export function createSession(input: {
     phase: 'lobby',
     revision: 0,
     ownerId: input.owner.id,
-    players: [{ ...input.owner, score: 0, joinedAt: input.now }],
+    players: [{ ...input.owner, score: 0, joinedAt: input.now, membership: 'active' }],
     connections: [],
+  }
+}
+
+export type AddPlayerResult =
+  { ok: true; state: SessionState } | { ok: false; reason: 'ended' | 'full' }
+
+export function addPlayer(state: SessionState, player: NewPlayer, now: number): AddPlayerResult {
+  if (state.phase === 'ended') return { ok: false, reason: 'ended' }
+  if (state.players.length >= MAX_PLAYERS) return { ok: false, reason: 'full' }
+  const membership: Membership = ROUND_PHASES.includes(state.phase) ? 'waiting' : 'active'
+  return {
+    ok: true,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      players: [...state.players, { ...player, score: 0, joinedAt: now, membership }],
+    },
   }
 }
 

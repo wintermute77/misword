@@ -8,8 +8,13 @@ export type SessionPhase = z.infer<typeof SessionPhase>
 
 export const SessionCode = z.string().regex(/^\d{4}$/)
 
+// Waiting players joined during a round and take part from the next one (ticket 04, Scenario 6).
+export const Membership = z.enum(['active', 'waiting'])
+export type Membership = z.infer<typeof Membership>
+
 export const PlayerView = z.object({
   id: z.string(),
+  membership: Membership,
   handle: z.string(),
   icon: z.string(),
   score: z.number().int(),
@@ -62,6 +67,19 @@ export const CreateSessionResponse = z.object({
   url: z.string(),
 })
 export type CreateSessionResponse = z.infer<typeof CreateSessionResponse>
+
+// Every entry into a session (create or join) returns the player's credential.
+export const JoinSessionResponse = CreateSessionResponse
+export type JoinSessionResponse = CreateSessionResponse
+
+// POST /api/sessions/:id/join. Same idempotency rule as creating a session.
+export const JoinSessionRequest = z.object({ requestId: z.uuid() })
+
+// POST /api/sessions/resolve turns a session code into a session ID. It creates no membership.
+export const ResolveCodeResponse = z.object({ sessionId: z.string() })
+
+// Error bodies from the API: { error: <code> }.
+export const ApiError = z.object({ error: z.string() })
 
 export const sessionPath = (sessionId: string) => `/s/${encodeURIComponent(sessionId)}`
 

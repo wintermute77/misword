@@ -198,23 +198,12 @@ body {
   gap: var(--space-2);
 }
 
-/* Session code (type scale) and inputs */
+/* Session code (type scale) */
 .type-code {
   font: 600 24px/1.1 var(--font-mono);
   letter-spacing: 0.16em;
   font-variant-numeric: tabular-nums;
 }
-.code-input {
-  width: 100%;
-  min-height: 60px;
-  text-align: center;
-  background: var(--color-paper-card);
-  border: 1px solid var(--color-border-hairline);
-  border-bottom: 2px solid var(--color-ink-primary);
-  border-radius: var(--radius-sm);
-  color: var(--color-ink-primary);
-}
-
 /* Lobby */
 .invite {
   display: flex;
@@ -269,4 +258,67 @@ body {
   color: var(--color-accent-brass);
   border-radius: var(--radius-pill);
   padding: 2px var(--space-2);
+}
+
+/* Join form (WF-02): one real input, shown as four fixed 52px cells.
+   The input covers the cells but its text and caret are transparent; the digits are drawn in
+   a grid of spans, so nothing the input does (such as scrolling its text when full) can move
+   them. The highlighted cell stands in for the hidden caret. */
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.code-cells {
+  position: relative;
+  width: calc(4 * 52px + 2px);
+  background: var(--color-paper-card);
+  border: 1px solid var(--color-border-hairline);
+  border-bottom: 2px solid var(--color-ink-primary);
+  border-radius: var(--radius-sm);
+}
+.code-cells:focus-within {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: 2px;
+}
+.code-cells:has([aria-invalid='true']) {
+  border-bottom-color: var(--color-accent-crimson);
+}
+.code-digits {
+  display: grid;
+  grid-template-columns: repeat(4, 52px);
+  height: 60px;
+}
+.code-digit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.code-digit + .code-digit {
+  border-left: 1px solid var(--color-border-hairline);
+}
+.code-digit.is-next {
+  box-shadow: inset 0 -3px 0 var(--color-accent-brass);
+}
+.code-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  /* 16px or more stops iOS Safari zooming the page on focus. */
+  font-size: 16px;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: transparent;
+}
+.code-input::selection {
+  background: transparent;
+}
+.code-input:focus-visible {
+  /* The wrapper shows focus. */
+  outline: none;
 }

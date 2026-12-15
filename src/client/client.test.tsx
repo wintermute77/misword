@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionView } from '../shared/protocol.ts'
 import { App } from './App.tsx'
 import { loadCredential, saveCredential } from './credentials.ts'
+import { JOIN_MESSAGES } from './join-messages.ts'
 import { LiveAnnouncer } from './LiveAnnouncer.tsx'
 import { nextReconnectDelay } from './reconnect.ts'
 import { applySnapshot, phaseLabel } from './snapshot.ts'
@@ -116,11 +117,231 @@ describe('Landing screen (ticket 03)', () => {
   })
 })
 
-describe('Session page without a credential', () => {
-  it("tells the visitor they're not in the session", () => {
-    history.replaceState(null, '', '/s/unknown')
+// Routes fetch calls by path. Each handler returns [status, body], or throws for a network error.
+function stubApi(handlers: Record<string, () => [number, unknown]>) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input)
+    const key = Object.keys(handlers).find((k) => path.endsWith(k))
+    if (!key) throw new Error(`Unexpected fetch: ${path}`)
+    const [status, body] = handlers[key]!()
+    return Response.json(body, { status })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const joinedBody = {
+  sessionId: 'abc123',
+  code: '0042',
+  playerId: 'p2',
+  credential: 'joiner-credential',
+  url: 'http://localhost/s/abc123',
+}
+
+describe('Join screen (ticket 04)', () => {
+  const openJoin = () => {
+    history.replaceState(null, '', '/join')
     render(<App />)
-    expect(screen.getByRole('heading', { name: "You're not in this session" })).toBeTruthy()
+    return screen.getByLabelText('Enter your four-digit code') as HTMLInputElement
+  }
+  const submit = () =>
+    act(async () => fireEvent.click(screen.getByRole('button', { name: 'Join' })))
+
+  // Scenario 14.
+  it('shows the code field, Join and Back', () => {
+    const field = openJoin()
+    expect(field.getAttribute('inputmode')).toBe('numeric')
+    expect(screen.getByRole('button', { name: 'Join' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '‹ Back' })).toBeTruthy()
+  })
+
+  // Scenario 25.
+  it('returns to the landing screen from Back', () => {
+    openJoin()
+    fireEvent.click(screen.getByRole('button', { name: '‹ Back' }))
+    expect(screen.getByRole('button', { name: 'Start a session' })).toBeTruthy()
+  })
+
+  // Scenarios 16 and 26: digits only, leading zeros kept.
+  it('keeps only digits, including leading zeros', () => {
+    const field = openJoin()
+    fireEvent.change(field, { target: { value: '0a0-4 2' } })
+    expect(field.value).toBe('0042')
+  })
+
+  it('shows each digit in its own fixed cell', () => {
+    const field = openJoin()
+    fireEvent.change(field, { target: { value: '042' } })
+    const cells = [...document.querySelectorAll('.code-digit')].map((c) => c.textContent)
+    expect(cells).toEqual(['0', '4', '2', ''])
+  })
+
+  // Scenario 29.
+  it('keeps the first four digits of a longer value, and says so', () => {
+    const field = openJoin()
+    fireEvent.change(field, { target: { value: '123456' } })
+    expect(field.value).toBe('1234')
+    expect(screen.getByRole('alert').textContent).toBe(JOIN_MESSAGES['too-long'])
+  })
+
+  // Scenarios 27, 28 and 30.
+  it('refuses to submit an empty or short code, with an announced, linked error', async () => {
+    const fetchMock = stubApi({})
+    const field = openJoin()
+    await submit()
+    expect(screen.getByRole('alert').textContent).toBe(JOIN_MESSAGES.required)
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')).toBe('join-error')
+
+    fireEvent.change(field, { target: { value: '12' } })
+    await submit()
+    expect(screen.getByRole('alert').textContent).toBe(JOIN_MESSAGES['too-short'])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  // Scenarios 17 and 20.
+  it('joins with a valid code, stores the credential and opens the lobby', async () => {
+    stubApi({
+      '/api/sessions/resolve': () => [200, { sessionId: 'abc123' }],
+      '/api/sessions/abc123/join': () => [201, joinedBody],
+    })
+    const field = openJoin()
+    fireEvent.change(field, { target: { value: '0042' } })
+    await submit()
+    expect(location.pathname).toBe('/s/abc123')
+    expect(loadCredential('abc123')).toEqual({ playerId: 'p2', credential: 'joiner-credential' })
+  })
+
+  // Scenario 7.
+  it('restores a device that already belongs to the session, without joining again', async () => {
+    saveCredential('abc123', { playerId: 'p1', credential: 'existing' })
+    const fetchMock = stubApi({ '/api/sessions/resolve': () => [200, { sessionId: 'abc123' }] })
+    const field = openJoin()
+    fireEvent.change(field, { target: { value: '0042' } })
+    await submit()
+    expect(location.pathname).toBe('/s/abc123')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(loadCredential('abc123')?.credential).toBe('existing')
+  })
+
+  // Scenarios 21 and 22.
+  it.each([
+    ['an unknown code', () => [404, { error: 'not-found' }] as [number, unknown], 'not-found'],
+    [
+      'a network failure',
+      (): [number, unknown] => {
+        throw new TypeError('Failed to fetch')
+      },
+      'network',
+    ],
+  ] as const)(
+    'shows an inline error for %s, keeps the code and allows a retry',
+    async (_, handler, key) => {
+      const fetchMock = stubApi({ '/api/sessions/resolve': handler })
+      const field = openJoin()
+      fireEvent.change(field, { target: { value: '0042' } })
+      await submit()
+      expect(screen.getByRole('alert').textContent).toBe(JOIN_MESSAGES[key])
+      expect(field.value).toBe('0042')
+      expect(screen.getByRole('button', { name: 'Join' })).toHaveProperty('disabled', false)
+      await submit()
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('shows an inline error when the session has ended', async () => {
+    stubApi({
+      '/api/sessions/resolve': () => [200, { sessionId: 'abc123' }],
+      '/api/sessions/abc123/join': () => [410, { error: 'ended' }],
+    })
+    const field = openJoin()
+    fireEvent.change(field, { target: { value: '0042' } })
+    await submit()
+    expect(screen.getByRole('alert').textContent).toBe(JOIN_MESSAGES.ended)
+  })
+})
+
+describe('Session URL (ticket 04)', () => {
+  // Scenarios 18 and 20.
+  it('joins a visitor without a credential and stores it, without the join screen', async () => {
+    const fetchMock = stubApi({ '/api/sessions/abc123/join': () => [201, joinedBody] })
+    history.replaceState(null, '', '/s/abc123')
+    await act(async () => render(<App />))
+    expect(loadCredential('abc123')?.credential).toBe('joiner-credential')
+    expect(screen.queryByLabelText('Enter your four-digit code')).toBeNull()
+    // Every attempt reuses one requestId, so a double run can't create two players.
+    const bodies = fetchMock.mock.calls.map((c) => ((c as unknown[])[1] as RequestInit).body)
+    expect(new Set(bodies).size).toBe(1)
+  })
+
+  // Scenarios 23 and 24.
+  it('shows that an unknown or ended session is not available, with a way back', async () => {
+    stubApi({ '/api/sessions/gone/join': () => [404, { error: 'not-found' }] })
+    history.replaceState(null, '', '/s/gone')
+    await act(async () => render(<App />))
+    expect(screen.getByRole('heading', { name: "This session isn't available" })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to start' }))
+    expect(screen.getByRole('button', { name: 'Start a session' })).toBeTruthy()
+  })
+})
+
+describe('Waiting player (ticket 04)', () => {
+  // Scenario 19.
+  it('shows the late-joiner screen with no round information', async () => {
+    const snapshot: SessionView = {
+      sessionId: 'abc123',
+      code: '0042',
+      phase: 'clues',
+      revision: 3,
+      you: 'p2',
+      players: [
+        {
+          id: 'p1',
+          membership: 'active',
+          handle: 'Grumpy Tiger',
+          icon: '🐯',
+          score: 0,
+          isOwner: true,
+          connected: true,
+        },
+        {
+          id: 'p2',
+          membership: 'waiting',
+          handle: 'Puzzled Panda',
+          icon: '🐼',
+          score: 0,
+          isOwner: false,
+          connected: true,
+        },
+      ],
+    }
+    // Opens, then delivers one snapshot, like the server after a valid hello.
+    class SnapshotWebSocket extends EventTarget {
+      constructor() {
+        super()
+        setTimeout(() => {
+          this.dispatchEvent(new Event('open'))
+          this.dispatchEvent(
+            new MessageEvent('message', {
+              data: JSON.stringify({ type: 'snapshot', view: snapshot }),
+            }),
+          )
+        })
+      }
+      send() {}
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', SnapshotWebSocket)
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: "You're in!" })).toBeTruthy()
+    expect(screen.getByText('Puzzled Panda')).toBeTruthy()
+    expect(screen.getByText('You join when the next round begins.')).toBeTruthy()
+    // No other player, role or phase information.
+    expect(screen.queryByText('Grumpy Tiger')).toBeNull()
+    expect(screen.queryByText(/clues/i)).toBeNull()
   })
 })
 
