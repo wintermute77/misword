@@ -30,7 +30,9 @@ export function CountdownOverlay({
         <p className="type-countdown" aria-hidden="true">
           {seconds > 0 ? seconds : ''}
         </p>
+        {/* Announced once when the countdown starts (Scenario 16). */}
         <p className="type-heading" role="status">
+          <span className="visually-hidden">Round {roundNumber} is starting. </span>
           Get ready!
         </p>
       </div>

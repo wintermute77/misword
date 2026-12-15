@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { animalName } from '../game/identity.ts'
+import { ROUND_PHASES } from '../game/session.ts'
 import { sessionPath, type PlayerView, type SessionView } from '../shared/protocol.ts'
 import { IdentitySheet, type SaveIdentity } from './IdentitySheet.tsx'
 import { joinSession } from './api.ts'
@@ -7,6 +8,7 @@ import { loadCredential, saveCredential } from './credentials.ts'
 import { messageFor } from './join-messages.ts'
 import { LiveAnnouncer } from './LiveAnnouncer.tsx'
 import { LobbyScreen } from './Lobby.tsx'
+import { RoundHoldingScreen } from './RoundScreen.tsx'
 import { navigate } from './routing.ts'
 import { phaseLabel } from './snapshot.ts'
 import { useSessionSocket, type ConnectionStatus } from './useSessionSocket.ts'
@@ -104,8 +106,18 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
   }
 
   const me = view.players.find((p) => p.id === view.you)
-  if (me?.membership === 'waiting') {
+  // Waiting players, and players left out of the round in progress, see no round (ticket 10).
+  const roundInProgress = ROUND_PHASES.includes(view.phase)
+  if (me && (me.membership === 'waiting' || (roundInProgress && !view.inRound))) {
     return <WaitingScreen view={view} me={me} saveIdentity={saveIdentity} />
+  }
+  if (view.round) {
+    return (
+      <>
+        <LiveAnnouncer message={`Phase: ${phaseLabel(view.phase)}`} />
+        <RoundHoldingScreen view={view} round={view.round} />
+      </>
+    )
   }
 
   return (

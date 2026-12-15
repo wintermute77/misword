@@ -13,8 +13,8 @@ Phase: 5 Refinement
 | 06 | 06-edit-player-handle-and-icon-from-the-identity-sheet | User Story | 01 | Edit player identity: identity sheet for handle and icon; case-insensitive handle uniqueness (WF-04) | done | |
 | 07 | 07-round-gameplay | Epic |  | Round gameplay (working name): groups tickets 08–15 | created | |
 | 08 | 08-set-up-each-round-with-an-item-set-target-item-and-speaking-order | User Story | 07 | Item sets and round set-up: curated item-set collection, no repeats until all used; random target; random speaking order | done | |
-| 09 | 09-select-the-guesser-for-each-round-using-weighted-random-selection | User Story | 07 | Weighted guesser selection: weighting formula, voting modifier, selection history | in review | |
-| 10 | 10-start-a-round-with-a-countdown-for-all-participating-players | User Story | 07 | Start a round and countdown: session owner starts round, participating players frozen; server-deadline countdown; no round secrets before it ends (WF-05) | in refinement | |
+| 09 | 09-select-the-guesser-for-each-round-using-weighted-random-selection | User Story | 07 | Weighted guesser selection: weighting formula, voting modifier, selection history | done | |
+| 10 | 10-start-a-round-with-a-countdown-for-all-participating-players | User Story | 07 | Start a round and countdown: session owner starts round, participating players frozen; server-deadline countdown; no round secrets before it ends (WF-05) | in review | |
 | 11 | 11-show-the-clue-phase-with-role-specific-screens-and-provisional-choices | User Story | 07 | Clue phase: insider and guesser views, target marker, provisional selections, session owner End clues (WF-06A, WF-06B) | in refinement | |
 | 12 | 12-confirm-votes-and-guesses-and-close-voting-when-all-have-confirmed | User Story | 07 | Voting and confirmation: confirm and lock vote or guess; voting closes automatically when all confirmed (WF-07A, WF-07B, WF-07C) | in refinement | |
 | 13 | 13-score-each-round-and-reveal-the-target-guesser-and-votes | User Story | 07 | Scoring and round reveal: scoring rules, automatic void with fewer than two valid insider votes, reveal screen (WF-08A) | in refinement | |

@@ -1,10 +1,12 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { animalName, canEditIdentity } from '../game/identity.ts'
 import { countsTowardsStart, MIN_PLAYERS } from '../game/session.ts'
 import type { ClientMessage, PlayerView, SessionView } from '../shared/protocol.ts'
 import { CountdownOverlay } from './Countdown.tsx'
 import { IdentitySheet, type SaveIdentity } from './IdentitySheet.tsx'
 import { copyLink, shareLink, type InviteOutcome } from './invite.ts'
+
+const START_PENDING_MS = 5000
 
 // WF-03A (session owner) and WF-03B (other players).
 export function LobbyScreen({
@@ -25,7 +27,7 @@ export function LobbyScreen({
   const owner = view.players.find((p) => p.isOwner)
   const isOwner = owner?.id === view.you
   const me = view.players.find((p) => p.id === view.you)
-  const canEdit = me !== undefined && canEditIdentity(view.phase, me.membership)
+  const canEdit = me !== undefined && canEditIdentity(view.phase, me.membership, view.inRound)
   const [editing, setEditing] = useState(false)
   const ownRow = useRef<HTMLButtonElement>(null)
   const closeSheet = useCallback(() => {
@@ -189,13 +191,29 @@ function StartGame({
   send: (message: ClientMessage) => boolean
 }) {
   const ready = view.players.filter(countsTowardsStart).length >= MIN_PLAYERS
+  // The revision a start request was sent from. The button ignores taps until a newer snapshot
+  // arrives, or for at most START_PENDING_MS if the server refuses the start (ticket 10,
+  // Scenario 15). The server refuses a repeated request too.
+  const [pendingFrom, setPendingFrom] = useState<number | null>(null)
+  const pending = pendingFrom === view.revision
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => setPendingFrom(null), START_PENDING_MS)
+    return () => clearTimeout(timer)
+  }, [pending])
+
   return (
     <>
       <button
         className="btn-primary"
-        disabled={!ready}
+        disabled={!ready || pending}
         aria-describedby={ready ? undefined : 'start-hint'}
-        onClick={() => send({ type: 'startRound', expectedRevision: view.revision })}
+        onClick={() => {
+          if (pending) return
+          if (send({ type: 'startRound', expectedRevision: view.revision })) {
+            setPendingFrom(view.revision)
+          }
+        }}
       >
         Start game
       </button>
