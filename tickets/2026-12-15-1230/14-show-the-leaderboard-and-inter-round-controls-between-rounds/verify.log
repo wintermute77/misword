@@ -1,0 +1,4 @@
+Round 1: LINT 0 (0 errors, 0 warnings); RESULT: FAIL; 1 deviation (Scenario 14 When described a state, not a trigger)
+Round 2: LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
+Round 3 (iteration 2): LINT 0 (0 errors, 5 warnings); RESULT: FAIL; 2 deviations (TL;DR at 85 words; "heading" not normalised to "title")
+Round 4 (iteration 2): LINT 0 (0 errors, 2 warnings); RESULT: PASS; 0 deviations. Remaining "View" warnings are the quoted link labels "View leaderboard" and "View round results", kept verbatim as UI labels (RULED S18b, S2d)

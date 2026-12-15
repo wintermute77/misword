@@ -1,0 +1,2 @@
+Round 1: LINT 0 (0 errors, 1 warning); RESULT: PASS; 0 deviations. Remaining "displayed" warning is inside the quoted End session dialog copy, kept verbatim as UI text (RULED S18b, S2d)
+Round 2 (iteration 2): LINT 0 (0 errors, 1 warning); RESULT: PASS; 0 deviations. Remaining "displayed" warning is inside quoted dialog copy, kept verbatim (RULED S18b, S2d)

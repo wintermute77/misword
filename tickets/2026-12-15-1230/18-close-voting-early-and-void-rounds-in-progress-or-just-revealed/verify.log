@@ -1,0 +1,3 @@
+Round 1: LINT 0 (0 errors, 1 warning); RESULT: FAIL; 1 deviation (TL;DR at 81 words)
+Round 2: LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
+Round 3 (iteration 2): LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations

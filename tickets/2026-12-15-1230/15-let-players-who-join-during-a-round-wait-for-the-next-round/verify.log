@@ -1,0 +1,4 @@
+Round 1: LINT 0 (0 errors, 1 warning); RESULT: FAIL; 3 deviations (TL;DR at 81 words; Scenario 6 had independent triggers in When; Scenario 13 When described a state)
+Round 2: LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
+Round 3 (iteration 2): LINT 0 (0 errors, 1 warning); RESULT: FAIL; 1 deviation (TL;DR at 81 words)
+Round 4 (iteration 2): LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations

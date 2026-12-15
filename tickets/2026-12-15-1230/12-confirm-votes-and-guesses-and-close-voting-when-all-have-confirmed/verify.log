@@ -1,0 +1,3 @@
+Round 1: LINT 0 (0 errors, 2 warnings); RESULT: FAIL; 2 deviations ("shown" not normalised to "visible")
+Round 2: LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
+Round 3 (iteration 2): LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations

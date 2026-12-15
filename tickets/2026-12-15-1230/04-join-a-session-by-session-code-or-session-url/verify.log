@@ -1,0 +1,4 @@
+Round 1: LINT 0 (0 errors, 2 warnings); RESULT: FAIL; 2 deviations (TL;DR over 80 words; article before field name in Scenario 10). table-mandatory-value warning accepted: gap 3.1 names the field (S19)
+Round 2: LINT 0 (0 errors, 2 warnings); RESULT: FAIL; 1 deviation (TL;DR over 80 words)
+Round 3: LINT 0 (0 errors, 1 warning); RESULT: PASS; 0 deviations (table-mandatory-value accepted under S19)
+Round 4 (iteration 2): LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations

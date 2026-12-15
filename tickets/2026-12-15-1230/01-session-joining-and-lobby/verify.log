@@ -1,0 +1,8 @@
+Round 1: LINT 0 (0 errors, 5 warnings); RESULT: FAIL; 4 deviations (Design References and Other References held file paths, not links; "User" not normalised; implementation detail (hosting) in Business Context and Scope Summary, gap 1.1 removed with it)
+Round 2: LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
+Round 3 (iteration 2): LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
+Child Tickets sync (ticket 02 title): LINT 0 (0 errors, 0 warnings); RESULT: PASS
+Child Tickets sync (ticket 03 title; file restored after a failed write): LINT 0 (0 errors, 0 warnings); RESULT: PASS
+Child Tickets sync (ticket 04 title): LINT 0 (0 errors, 0 warnings); RESULT: PASS
+Child Tickets sync (ticket 05 title): LINT 0 (0 errors, 0 warnings); RESULT: PASS
+Child Tickets sync (ticket 06 title): LINT 0 (0 errors, 0 warnings); RESULT: PASS

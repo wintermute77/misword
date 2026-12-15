@@ -1,0 +1,5 @@
+Round 1: LINT 0 (0 errors, 1 warning); RESULT: FAIL; 2 deviations (TL;DR over 80 words; Scenario 17 combined a conditional outcome)
+Round 2: LINT 0 (0 errors, 1 warning); RESULT: FAIL; 1 deviation (TL;DR at 81 words)
+Round 3: LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
+Round 4 (iteration 2): LINT 0 (0 errors, 1 warning); RESULT: FAIL; 1 deviation (TL;DR at 81 words)
+Round 5 (iteration 2): LINT 0 (0 errors, 0 warnings); RESULT: PASS; 0 deviations
