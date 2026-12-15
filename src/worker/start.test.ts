@@ -79,10 +79,13 @@ describe('round set-up (ticket 08)', () => {
     const round = state!.round!
     expect(round.items).toHaveLength(5)
     expect(round.speakingOrder.slice().sort()).toEqual(view.players.map((p) => p.id).sort())
+    expect(round.participants).toContain(round.guesserId)
 
     for (const socket of [owner, ...others]) {
       const payload = JSON.stringify(await socket.nextViewAfter(revision))
       for (const item of round.items) expect(payload).not.toContain(item)
+      // Ticket 09, Scenario 15: no guesser or weighting data.
+      expect(payload).not.toMatch(/guesser|boosted|weight|chance/i)
     }
   })
 })

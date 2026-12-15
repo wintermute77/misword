@@ -70,7 +70,9 @@ describe('session state', () => {
     const state = fresh()
     expect(state.phase).toBe('lobby')
     expect(state.ownerId).toBe('p1')
-    expect(state.players).toEqual([{ ...owner, score: 0, joinedAt: 1000, membership: 'active' }])
+    expect(state.players).toEqual([
+      { ...owner, score: 0, joinedAt: 1000, membership: 'active', guesserCount: 0 },
+    ])
   })
 
   it('tracks several connections per player, and bumps the revision on each change', () => {
@@ -104,6 +106,7 @@ describe('addPlayer (ticket 04)', () => {
       ...newcomer(2),
       score: 0,
       joinedAt: 2000,
+      guesserCount: 0,
       membership: 'active',
     })
   })
@@ -166,6 +169,7 @@ describe('projectFor', () => {
           icon: '🐺',
           score: 0,
           joinedAt: 2,
+          guesserCount: 0,
           membership: 'waiting',
         },
         {
@@ -174,6 +178,7 @@ describe('projectFor', () => {
           icon: '🪿',
           score: 4,
           joinedAt: 3,
+          guesserCount: 0,
           membership: 'departed',
         },
       ],
@@ -258,8 +263,24 @@ describe('updateIdentity (ticket 06)', () => {
       ...state,
       players: [
         ...state.players,
-        { id: 'p2', handle: 'Sam', icon: '🦊', score: 0, joinedAt: 2, membership: 'active' },
-        { id: 'p3', handle: 'Wolf', icon: '🐺', score: 0, joinedAt: 3, membership: 'waiting' },
+        {
+          id: 'p2',
+          handle: 'Sam',
+          icon: '🦊',
+          score: 0,
+          joinedAt: 2,
+          guesserCount: 0,
+          membership: 'active',
+        },
+        {
+          id: 'p3',
+          handle: 'Wolf',
+          icon: '🐺',
+          score: 0,
+          joinedAt: 3,
+          guesserCount: 0,
+          membership: 'waiting',
+        },
       ],
     }
   }
@@ -326,7 +347,7 @@ describe('round set-up at start (ticket 08)', () => {
         ...state,
         players: [
           ...state.players,
-          { id, handle: id, icon: '🦊', score: 0, joinedAt: 1, membership },
+          { id, handle: id, icon: '🦊', score: 0, joinedAt: 1, membership, guesserCount: 0 },
         ],
       }
     }
@@ -341,6 +362,13 @@ describe('round set-up at start (ticket 08)', () => {
     if (!result.ok) throw new Error(result.reason)
     return result.state
   }
+
+  // Ticket 09, Scenario 12.
+  it('chooses the guesser from the participants only', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      expect(['p1', 'p2', 'p3']).toContain(start(ready(), seed).round?.guesserId)
+    }
+  })
 
   it('fixes the connected players as participants, and makes waiting participants active', () => {
     const state = start(ready())
@@ -384,7 +412,9 @@ describe('round set-up at start (ticket 08)', () => {
     for (const viewer of ['p1', 'p2', 'p3', 'p4']) {
       const payload = JSON.stringify(projectFor(state, viewer))
       for (const item of state.round!.items) expect(payload).not.toContain(item)
-      expect(payload).not.toMatch(/target|speaking|items|participants/i)
+      expect(payload).not.toMatch(
+        /target|speaking|items|participants|guesser|boosted|weight|chance/i,
+      )
     }
   })
 })
