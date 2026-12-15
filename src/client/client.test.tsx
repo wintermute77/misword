@@ -169,6 +169,13 @@ describe('Join screen (ticket 04)', () => {
     expect(field.value).toBe('0042')
   })
 
+  it('shows each digit in its own fixed cell', () => {
+    const field = openJoin()
+    fireEvent.change(field, { target: { value: '042' } })
+    const cells = [...document.querySelectorAll('.code-digit')].map((c) => c.textContent)
+    expect(cells).toEqual(['0', '4', '2', ''])
+  })
+
   // Scenario 29.
   it('keeps the first four digits of a longer value, and says so', () => {
     const field = openJoin()

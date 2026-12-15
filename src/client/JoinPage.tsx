@@ -6,11 +6,13 @@ import { loadCredential, saveCredential } from './credentials.ts'
 import { JOIN_MESSAGES, messageFor } from './join-messages.ts'
 import { navigate } from './routing.ts'
 
-// WF-02. One input drawn as four cells, so paste and the numeric keyboard work natively.
+// WF-02. One real input, shown as four fixed cells, so paste, the numeric keyboard and
+// screen readers work natively while the digits never move.
 export function JoinPage() {
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [focused, setFocused] = useState(false)
   // One ID per join attempt, reused on retry, so a retry never creates a second player.
   const requestId = useRef<string | null>(null)
 
@@ -70,13 +72,31 @@ export function JoinPage() {
           Enter your four-digit code
         </label>
         <div className="code-cells">
+          {/* The visible digits. The input below holds the real value but draws nothing, so
+              the digits can't shift when the input scrolls its text. */}
+          <div className="code-digits type-code" aria-hidden="true">
+            {Array.from({ length: CODE_LENGTH }, (_, i) => (
+              <span
+                key={i}
+                className={
+                  focused && i === Math.min(code.length, CODE_LENGTH - 1)
+                    ? 'code-digit is-next'
+                    : 'code-digit'
+                }
+              >
+                {code[i] ?? ''}
+              </span>
+            ))}
+          </div>
           <input
             id="session-code"
-            className="code-input type-code"
+            className="code-input"
             inputMode="numeric"
             autoComplete="one-time-code"
             value={code}
             onChange={(e) => onChange(e.target.value)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'join-error' : undefined}
           />

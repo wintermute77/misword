@@ -260,25 +260,19 @@ body {
   padding: 2px var(--space-2);
 }
 
-/* Join form (WF-02): one input drawn as four 52px cells.
-   JetBrains Mono digits are 0.6em wide, so spacing of (52px - 0.6em) puts one digit per cell.
-   Letter spacing also follows the last digit, so four digits overflow a four-cell box and the
-   input would scroll sideways. The wrapper draws the cells and clips; the input inside is a
-   cell wider than the wrapper, so it never needs to scroll. */
+/* Join form (WF-02): one real input, shown as four fixed 52px cells.
+   The input covers the cells but its text and caret are transparent; the digits are drawn in
+   a grid of spans, so nothing the input does (such as scrolling its text when full) can move
+   them. The highlighted cell stands in for the hidden caret. */
 .join-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 .code-cells {
+  position: relative;
   width: calc(4 * 52px + 2px);
-  overflow: hidden;
-  background-color: var(--color-paper-card);
-  background-image: repeating-linear-gradient(
-    to right,
-    transparent 0 51px,
-    var(--color-border-hairline) 51px 52px
-  );
+  background: var(--color-paper-card);
   border: 1px solid var(--color-border-hairline);
   border-bottom: 2px solid var(--color-ink-primary);
   border-radius: var(--radius-sm);
@@ -290,17 +284,39 @@ body {
 .code-cells:has([aria-invalid='true']) {
   border-bottom-color: var(--color-accent-crimson);
 }
+.code-digits {
+  display: grid;
+  grid-template-columns: repeat(4, 52px);
+  height: 60px;
+}
+.code-digit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.code-digit + .code-digit {
+  border-left: 1px solid var(--color-border-hairline);
+}
+.code-digit.is-next {
+  box-shadow: inset 0 -3px 0 var(--color-accent-brass);
+}
 .code-input {
-  display: block;
-  width: calc(5 * 52px);
-  min-height: 60px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  padding: 0 0 0 calc((52px - 0.6em) / 2);
+  padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-ink-primary);
-  letter-spacing: calc(52px - 0.6em);
-  text-align: left;
+  /* 16px or more stops iOS Safari zooming the page on focus. */
+  font-size: 16px;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: transparent;
+}
+.code-input::selection {
+  background: transparent;
 }
 .code-input:focus-visible {
   /* The wrapper shows focus. */
