@@ -8,6 +8,8 @@ import {
   MAX_PLAYERS,
   addPlayer,
   eligiblePlayers,
+  endCountdown,
+  nextDeadline,
   startRound,
   updateIdentity,
   connect,
@@ -322,7 +324,19 @@ describe('updateIdentity (ticket 06)', () => {
   it.each(['countdown', 'clues', 'voting'] as const)(
     'in %s, refuses an active player but allows a waiting one',
     (phase) => {
-      const state = { ...base(), phase }
+      const state: SessionState = {
+        ...base(),
+        phase,
+        round: {
+          number: 1,
+          participants: ['p1', 'p2'],
+          itemSetId: 'x',
+          items: ['A', 'B', 'C', 'D', 'E'],
+          targetIndex: 0,
+          speakingOrder: ['p2', 'p1'],
+          guesserId: 'p1',
+        },
+      }
       expect(change('Night Owl', '🦉', 'p2', state)).toEqual({ ok: false, reason: 'not-allowed' })
       expect(change('Night Owl', '🦉', 'p3', state).ok).toBe(true)
     },
@@ -416,5 +430,112 @@ describe('round set-up at start (ticket 08)', () => {
         /target|speaking|items|participants|guesser|boosted|weight|chance/i,
       )
     }
+  })
+})
+
+describe('ending the countdown (ticket 10)', () => {
+  // Owner p1, p2, p3 connected; p4 active but disconnected; p5 joins during the round.
+  function started(seed = 1): SessionState {
+    let state = fresh()
+    for (const id of ['p2', 'p3', 'p4']) {
+      const added = addPlayer(state, { id, handle: id, icon: '🦊' }, 1)
+      if (!added.ok) throw new Error(added.reason)
+      state = added.state
+    }
+    for (const id of ['p1', 'p2', 'p3']) state = connect(state, { connectionId: id, playerId: id })
+    const result = startRound(state, { playerId: 'p1', expectedRevision: state.revision }, 0, {
+      bank: BANK,
+      random: seeded(seed),
+    })
+    if (!result.ok) throw new Error(result.reason)
+    const late = addPlayer(result.state, { id: 'p5', handle: 'p5', icon: '🦉' }, 1)
+    if (!late.ok) throw new Error(late.reason)
+    return connect(late.state, { connectionId: 'p5', playerId: 'p5' })
+  }
+  const deadline = (state: SessionState) => state.countdownEndsAt!
+
+  it('asks for an alarm at the countdown deadline, and none otherwise', () => {
+    const state = started()
+    expect(nextDeadline(state)).toBe(COUNTDOWN_MS)
+    expect(nextDeadline(fresh())).toBeNull()
+  })
+
+  // Scenario 8.
+  it('moves to the clue phase at the deadline, and marks the item set revealed', () => {
+    const state = started()
+    const next = endCountdown(state, deadline(state))
+    expect(next).toMatchObject({
+      phase: 'clues',
+      countdownEndsAt: null,
+      revision: state.revision + 1,
+    })
+    expect(next.usedItemSetIds).toEqual([state.round!.itemSetId])
+    expect(nextDeadline(next)).toBeNull()
+  })
+
+  it('does nothing before the deadline, or a second time', () => {
+    const state = started()
+    expect(endCountdown(state, deadline(state) - 1)).toBe(state)
+    const next = endCountdown(state, deadline(state))
+    expect(endCountdown(next, deadline(state) + 5000)).toBe(next)
+  })
+
+  // Scenarios 1–3: the participants don't change for the rest of the round.
+  it('keeps late joiners and disconnected players out of the round', () => {
+    const state = endCountdown(started(), COUNTDOWN_MS)
+    expect(state.round!.participants).toEqual(['p1', 'p2', 'p3'])
+    expect(state.players.find((p) => p.id === 'p5')?.membership).toBe('waiting')
+  })
+
+  // Scenario 8 and AC-05/AC-06: each participant gets what their role allows.
+  it('sends insiders the target, the guesser no target, and no one the guesser', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const state = endCountdown(started(seed), COUNTDOWN_MS)
+      const round = state.round!
+      for (const viewer of round.participants) {
+        const view = projectFor(state, viewer)
+        expect(view.inRound).toBe(true)
+        expect(view.round).toMatchObject({
+          number: 1,
+          items: round.items,
+          speakingOrder: round.speakingOrder,
+        })
+        if (viewer === round.guesserId) {
+          expect(view.round).toMatchObject({ role: 'guesser', targetIndex: null })
+        } else {
+          expect(view.round).toMatchObject({ role: 'insider', targetIndex: round.targetIndex })
+        }
+        expect(JSON.stringify(view)).not.toMatch(/guesserId|participants|boosted|guesserCount/)
+      }
+    }
+  })
+
+  it('sends no round information to players who are not taking part', () => {
+    const state = endCountdown(started(), COUNTDOWN_MS)
+    for (const viewer of ['p4', 'p5']) {
+      const view = projectFor(state, viewer)
+      expect(view.inRound).toBe(false)
+      expect(view.round).toBeNull()
+      for (const item of state.round!.items) expect(JSON.stringify(view)).not.toContain(item)
+    }
+  })
+
+  it('lets a player left out of the round edit their identity, but not a participant', () => {
+    const state = endCountdown(started(), COUNTDOWN_MS)
+    expect(updateIdentity(state, 'p4', { handle: 'Night Owl', icon: '🦉' }).ok).toBe(true)
+    expect(updateIdentity(state, 'p2', { handle: 'Night Owl', icon: '🦉' })).toEqual({
+      ok: false,
+      reason: 'not-allowed',
+    })
+  })
+
+  // Scenario 6.
+  it('refuses to start another round during the clue phase', () => {
+    const state = endCountdown(started(), COUNTDOWN_MS)
+    const result = startRound(state, { playerId: 'p1', expectedRevision: state.revision }, 0, {
+      bank: BANK,
+      random: seeded(1),
+    })
+    expect(result).toEqual({ ok: false, reason: 'wrong-phase' })
   })
 })

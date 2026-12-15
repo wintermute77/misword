@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerView, SessionView } from '../shared/protocol.ts'
 import type { SaveIdentity } from './IdentitySheet.tsx'
 import { LobbyScreen } from './Lobby.tsx'
+import { RoundHoldingScreen } from './RoundScreen.tsx'
 
 // Ticket 05: the session lobby (WF-03A, WF-03B) and the minimal countdown.
 
@@ -26,6 +27,8 @@ const lobby = (players: PlayerView[], extra: Partial<SessionView> = {}): Session
   revision: 7,
   you: 'p1',
   roundNumber: 0,
+  inRound: false,
+  round: null,
   countdownEndsAt: null,
   players,
   ...extra,
@@ -148,6 +151,7 @@ describe('Start game', () => {
       lobby([player(1), player(2), player(3)], {
         phase: 'countdown',
         roundNumber: 1,
+        inRound: true,
         countdownEndsAt: 103_000,
       }),
     )
@@ -161,6 +165,29 @@ describe('Start game', () => {
     expect(digit()).toBe('1')
     act(() => vi.advanceTimersByTime(1000))
     expect(digit()).toBe('')
+    // Scenario 16.
+    const announced = screen.getAllByRole('status').map((el) => el.textContent)
+    expect(announced).toContain('Round 1 is starting. Get ready!')
+  })
+
+  // Ticket 10, Scenario 15.
+  it('ignores repeated taps while the start is pending, until a newer snapshot', () => {
+    vi.useFakeTimers()
+    const view = lobby([player(1), player(2), player(3)])
+    const { send, rerender } = show(view)
+    fireEvent.click(startButton()!)
+    fireEvent.click(startButton()!)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(startButton()).toHaveProperty('disabled', true)
+
+    // A refused start: the button comes back after five seconds.
+    act(() => vi.advanceTimersByTime(5000))
+    expect(startButton()).toHaveProperty('disabled', false)
+
+    // A newer snapshot also ends the wait.
+    fireEvent.click(startButton()!)
+    rerender({ ...view, revision: 8 })
+    expect(startButton()).toHaveProperty('disabled', false)
   })
 })
 
@@ -325,6 +352,7 @@ describe('Identity sheet (ticket 06)', () => {
       lobby([player(1), player(2), player(3)], {
         phase: 'countdown',
         roundNumber: 1,
+        inRound: true,
         countdownEndsAt: Date.now() + 3000,
       }),
     )
@@ -336,5 +364,30 @@ describe('Identity sheet (ticket 06)', () => {
     const long = 'Supercalifragilistic'
     show(lobby([player(1), player(2, { handle: long })]))
     expect(within(rows()[1]!).getByText(long).className).toContain('player-handle')
+  })
+})
+
+describe('Round holding screen (ticket 10)', () => {
+  // Scenario 13, and role parity: the insider's and the guesser's screens are identical.
+  it('shows the round number and speaking order, the same for every role', () => {
+    const players = [player(1), player(2), player(3)]
+    const base = { number: 1, items: ['A', 'B', 'C', 'D', 'E'], speakingOrder: ['p3', 'p1', 'p2'] }
+    const render_ = (round: SessionView['round']) => {
+      const { container } = render(
+        <RoundHoldingScreen
+          view={lobby(players, { phase: 'clues', inRound: true, round })}
+          round={round!}
+        />,
+      )
+      const html = container.innerHTML
+      cleanup()
+      return html
+    }
+    const insider = render_({ ...base, role: 'insider', targetIndex: 2 })
+    const guesser = render_({ ...base, role: 'guesser', targetIndex: null })
+    expect(insider).toBe(guesser)
+    expect(insider).toContain('Round 1')
+    expect(insider.indexOf('Jaunty Fox')).toBeLessThan(insider.indexOf('Grumpy Tiger'))
+    expect(insider).not.toMatch(/insider|guesser|target/i)
   })
 })

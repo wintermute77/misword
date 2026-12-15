@@ -50,7 +50,7 @@ export function IdentitySheet({
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     if (saving) return
-    const checked = checkIdentity(view, me.id, { handle, icon })
+    const checked = checkIdentity(view, me.id, { handle, icon }, view.inRound)
     if (!checked.ok) {
       setError(messageFor(checked.reason))
       return

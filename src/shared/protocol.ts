@@ -24,6 +24,19 @@ export const PlayerView = z.object({
 })
 export type PlayerView = z.infer<typeof PlayerView>
 
+// A participant's view of the round in progress, as their role allows (ticket 10).
+export const RoundView = z.object({
+  number: z.number().int().positive(),
+  // In the same order for every participant.
+  items: z.array(z.string()),
+  // Player IDs, in speaking order.
+  speakingOrder: z.array(z.string()),
+  role: z.enum(['insider', 'guesser']),
+  // The target item's index for insiders; null for the guesser.
+  targetIndex: z.number().int().nullable(),
+})
+export type RoundView = z.infer<typeof RoundView>
+
 export const SessionView = z.object({
   sessionId: z.string(),
   code: SessionCode,
@@ -34,6 +47,10 @@ export const SessionView = z.object({
   you: z.string(),
   // 0 until the first round starts.
   roundNumber: z.number().int().nonnegative(),
+  // Whether the viewer is taking part in the round in progress.
+  inRound: z.boolean(),
+  // Null unless the viewer takes part and the phase allows round information.
+  round: RoundView.nullable(),
   // When the countdown ends, in server time (ms since the epoch). Null outside the countdown.
   countdownEndsAt: z.number().nullable(),
   // In the order the players joined.

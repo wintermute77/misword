@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from 'cloudflare:test'
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SessionState } from '../game/session.ts'
 import { closeAllSockets, connectAs, createSession, joinSession } from './test-helpers.ts'
@@ -87,5 +87,56 @@ describe('round set-up (ticket 08)', () => {
       // Ticket 09, Scenario 15: no guesser or weighting data.
       expect(payload).not.toMatch(/guesser|boosted|weight|chance/i)
     }
+  })
+})
+
+describe('end of the countdown (ticket 10)', () => {
+  // Scenario 8.
+  it('moves to clues at the alarm, sending each participant what their role allows', async () => {
+    const { owner, others, revision } = await lobbyOf(3)
+    owner.send({ type: 'startRound', expectedRevision: revision })
+    const countdown = await owner.nextViewAfter(revision)
+    const stub = env.SESSION.get(env.SESSION.idFromString(countdown.sessionId))
+
+    // A player who joins during the countdown waits.
+    const late = await joinSession(countdown.sessionId)
+    const lateSocket = await connectAs(late.sessionId, late.credential)
+    await lateSocket.nextViewAfter(-1)
+
+    // An alarm that fires early changes nothing and waits for the deadline.
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    expect(owner.views.at(-1)?.phase).toBe('countdown')
+
+    // Bring the deadline forward to now, as if the three seconds had passed.
+    await runInDurableObject(stub, async (_instance, ctx) => {
+      const current = (await ctx.storage.get<SessionState>('state'))!
+      await ctx.storage.put('state', { ...current, countdownEndsAt: Date.now() - 1 })
+    })
+    expect(await runDurableObjectAlarm(stub)).toBe(true)
+    const state = await runInDurableObject(stub, async (_instance, ctx) =>
+      ctx.storage.get<SessionState>('state'),
+    )
+    const round = state!.round!
+    expect(state!.usedItemSetIds).toEqual([round.itemSetId])
+
+    for (const socket of [owner, ...others]) {
+      let view = socket.views.at(-1)!
+      while (view.phase !== 'clues') view = await socket.nextViewAfter(view.revision)
+      const isGuesser = round.guesserId === view.you
+      expect(view.round).toEqual({
+        number: 1,
+        items: round.items,
+        speakingOrder: round.speakingOrder,
+        role: isGuesser ? 'guesser' : 'insider',
+        targetIndex: isGuesser ? null : round.targetIndex,
+      })
+    }
+    let lateView = lateSocket.views.at(-1)!
+    while (lateView.phase !== 'clues') lateView = await lateSocket.nextViewAfter(lateView.revision)
+    expect(lateView.round).toBeNull()
+    expect(lateView.inRound).toBe(false)
+
+    // Nothing left to do: a second run finds no alarm.
+    expect(await runDurableObjectAlarm(stub)).toBe(false)
   })
 })

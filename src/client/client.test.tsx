@@ -15,6 +15,8 @@ const view = (revision: number, sessionId = 's1'): SessionView => ({
   revision,
   you: 'p1',
   roundNumber: 0,
+  inRound: false,
+  round: null,
   countdownEndsAt: null,
   players: [],
 })
@@ -297,6 +299,8 @@ describe('Waiting player (ticket 04)', () => {
       revision: 3,
       you: 'p2',
       roundNumber: 1,
+      inRound: false,
+      round: null,
       countdownEndsAt: null,
       players: [
         {
@@ -350,6 +354,64 @@ describe('Waiting player (ticket 04)', () => {
     // Ticket 06, Scenario 11.
     fireEvent.click(screen.getByRole('button', { name: 'Edit identity' }))
     expect(screen.getByRole('dialog', { name: 'Your identity' })).toBeTruthy()
+  })
+})
+
+describe('Round routing (ticket 10)', () => {
+  it('shows the late-joiner screen to an active player left out of the round', async () => {
+    const snapshot: SessionView = {
+      sessionId: 'abc123',
+      code: '0042',
+      phase: 'clues',
+      revision: 9,
+      you: 'p2',
+      roundNumber: 1,
+      inRound: false,
+      round: null,
+      countdownEndsAt: null,
+      players: [
+        {
+          id: 'p1',
+          membership: 'active',
+          handle: 'Grumpy Tiger',
+          icon: '🐯',
+          score: 0,
+          isOwner: true,
+          connected: true,
+        },
+        {
+          id: 'p2',
+          membership: 'active',
+          handle: 'Puzzled Panda',
+          icon: '🐼',
+          score: 0,
+          isOwner: false,
+          connected: true,
+        },
+      ],
+    }
+    class SnapshotWebSocket extends EventTarget {
+      constructor() {
+        super()
+        setTimeout(() => {
+          this.dispatchEvent(new Event('open'))
+          this.dispatchEvent(
+            new MessageEvent('message', {
+              data: JSON.stringify({ type: 'snapshot', view: snapshot, serverTime: Date.now() }),
+            }),
+          )
+        })
+      }
+      send() {}
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', SnapshotWebSocket)
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: "You're in!" })).toBeTruthy()
+    // Left out, not playing: they may edit their identity.
+    expect(screen.getByRole('button', { name: 'Edit identity' })).toBeTruthy()
   })
 })
 

@@ -136,12 +136,16 @@ export const isSupportedIcon = (icon: string) => ANIMALS.some((a) => a.emoji ===
 export const animalName = (emoji: string) =>
   ANIMALS.find((a) => a.emoji === emoji)?.name ?? 'Player icon'
 
-// Whether a player may change their identity now: never while playing in a round, never once
-// the session has ended, and a waiting player at any time (ticket 06, Scenarios 7, 8 and 19).
-// Until ticket 10 freezes each round's participants, every active player plays in the round.
-export function canEditIdentity(phase: SessionPhase, membership: Membership): boolean {
+// Whether a player may change their identity now: never while taking part in a round, never once
+// the session has ended, and otherwise at any time, including as a waiting player or a player
+// left out of the current round (tickets 06 and 10).
+export function canEditIdentity(
+  phase: SessionPhase,
+  membership: Membership,
+  inRound: boolean,
+): boolean {
   if (phase === 'ended' || membership === 'departed') return false
-  return membership === 'waiting' || !ROUND_PHASES.includes(phase)
+  return !(inRound && ROUND_PHASES.includes(phase))
 }
 
 export type IdentityRefusal = 'required' | 'too-long' | 'taken' | 'unsupported-icon' | 'not-allowed'
@@ -155,9 +159,11 @@ export function checkIdentity(
   },
   playerId: string,
   request: Identity,
+  // Whether the player is taking part in the current round.
+  inRound: boolean,
 ): { ok: true; identity: Identity } | { ok: false; reason: IdentityRefusal } {
   const me = session.players.find((p) => p.id === playerId)
-  if (!me || !canEditIdentity(session.phase, me.membership)) {
+  if (!me || !canEditIdentity(session.phase, me.membership, inRound)) {
     return { ok: false, reason: 'not-allowed' }
   }
   const handle = request.handle.trim()

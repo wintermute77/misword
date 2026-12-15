@@ -1,6 +1,6 @@
 import type { Membership, SessionPhase } from '../shared/protocol.ts'
 import { checkIdentity, type Identity, type IdentityRefusal } from './identity.ts'
-import { chooseItemSet, type ItemSet } from './items.ts'
+import { chooseItemSet, markRevealed, type ItemSet } from './items.ts'
 import { chooseGuesser } from './guesser.ts'
 import { setUpRound, type Round } from './round.ts'
 
@@ -202,7 +202,7 @@ export function updateIdentity(
   playerId: string,
   request: Identity,
 ): { ok: true; state: SessionState } | { ok: false; reason: IdentityRefusal } {
-  const checked = checkIdentity(state, playerId, request)
+  const checked = checkIdentity(state, playerId, request, isParticipant(state, playerId))
   if (!checked.ok) return checked
   return {
     ok: true,
@@ -212,4 +212,29 @@ export function updateIdentity(
       players: state.players.map((p) => (p.id === playerId ? { ...p, ...checked.identity } : p)),
     },
   }
+}
+
+// Whether a player is taking part in the round in progress (ticket 10).
+export const isParticipant = (state: SessionState, playerId: string) =>
+  ROUND_PHASES.includes(state.phase) && (state.round?.participants.includes(playerId) ?? false)
+
+// Ends the countdown at the server's deadline (ticket 10, Scenario 8): the round moves to the
+// clue phase and its item set counts as revealed (ticket 08). Returns the same state when there
+// is nothing to do, so running it twice, or early, changes nothing.
+export function endCountdown(state: SessionState, now: number): SessionState {
+  if (state.phase !== 'countdown' || !state.round || state.countdownEndsAt === null) return state
+  if (now < state.countdownEndsAt) return state
+  return {
+    ...state,
+    phase: 'clues',
+    revision: state.revision + 1,
+    countdownEndsAt: null,
+    usedItemSetIds: markRevealed(state.usedItemSetIds, state.round.itemSetId),
+  }
+}
+
+// The earliest pending deadline, for the Durable Object's single alarm (ADR 4). Later tickets
+// add the owner-transfer grace period, the disconnection limit and session expiry.
+export function nextDeadline(state: SessionState): number | null {
+  return state.phase === 'countdown' ? state.countdownEndsAt : null
 }

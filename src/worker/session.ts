@@ -6,6 +6,8 @@ import {
   connect,
   createSession,
   disconnect,
+  endCountdown,
+  nextDeadline,
   startRound,
   updateIdentity,
   type SessionState,
@@ -242,9 +244,28 @@ export class Session extends DurableObject<Env> {
     await this.update(disconnect(current, attachment.connectionId))
   }
 
+  // Ends the countdown at its deadline (ticket 10). Safe to run late, early or twice.
+  async alarm(): Promise<void> {
+    const current = await this.load()
+    if (!current) return
+    const next = endCountdown(current, Date.now())
+    if (next === current) await this.scheduleAlarm(current)
+    else await this.update(next)
+  }
+
   private async update(next: SessionState): Promise<void> {
     await this.ctx.storage.put(STATE_KEY, next)
+    await this.scheduleAlarm(next)
     this.broadcast(next)
+  }
+
+  // An object has one alarm, so it is always set for the earliest pending deadline (ADR 4).
+  private async scheduleAlarm(state: SessionState): Promise<void> {
+    const deadline = nextDeadline(state)
+    const current = await this.ctx.storage.getAlarm()
+    if (deadline === current) return
+    if (deadline === null) await this.ctx.storage.deleteAlarm()
+    else await this.ctx.storage.setAlarm(deadline)
   }
 
   // Sends each authenticated socket its own player's projection; never the raw state.
