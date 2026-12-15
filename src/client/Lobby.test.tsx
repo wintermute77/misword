@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlayerView, SessionView } from '../shared/protocol.ts'
+import type { SaveIdentity } from './IdentitySheet.tsx'
 import { LobbyScreen } from './Lobby.tsx'
 
 // Ticket 05: the session lobby (WF-03A, WF-03B) and the minimal countdown.
@@ -30,12 +31,23 @@ const lobby = (players: PlayerView[], extra: Partial<SessionView> = {}): Session
   ...extra,
 })
 
-function show(view: SessionView, send = vi.fn(() => true)) {
+function show(
+  view: SessionView,
+  send = vi.fn(() => true),
+  saveIdentity: SaveIdentity = vi.fn(() => Promise.resolve({ ok: true as const })),
+) {
   const ui = (v: SessionView) => (
-    <LobbyScreen view={v} url={URL_} statusText={null} clockOffset={0} send={send} />
+    <LobbyScreen
+      view={v}
+      url={URL_}
+      statusText={null}
+      clockOffset={0}
+      send={send}
+      saveIdentity={saveIdentity}
+    />
   )
   const result = render(ui(view))
-  return { send, rerender: (v: SessionView) => result.rerender(ui(v)) }
+  return { send, saveIdentity, rerender: (v: SessionView) => result.rerender(ui(v)) }
 }
 
 const rows = () => screen.getAllByRole('listitem')
@@ -213,5 +225,116 @@ describe('Copy link and Share link', () => {
     expect(writeText).not.toHaveBeenCalled()
     expect(screen.queryByText(/copy/i, { selector: '[role="status"]' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Share link' })).toBeTruthy()
+  })
+})
+
+describe('Identity sheet (ticket 06)', () => {
+  const ownRow = () => screen.getByRole('button', { name: /^Edit your identity/ })
+  const handleField = () => screen.getByLabelText('Handle') as HTMLInputElement
+  const save = () => act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })))
+  const sheet = () => screen.queryByRole('dialog', { name: 'Your identity' })
+
+  // Scenarios 10, 21 and 22.
+  it('opens from your own row with your handle and icon, and moves focus in', () => {
+    show(lobby([player(1), player(2)]))
+    fireEvent.click(ownRow())
+    expect(sheet()).toBeTruthy()
+    expect(handleField().value).toBe('Grumpy Tiger')
+    expect(document.activeElement).toBe(handleField())
+    expect(screen.getByRole('radio', { name: 'Tiger' })).toHaveProperty('checked', true)
+    expect(screen.getAllByRole('radio')).toHaveLength(42)
+    // Only your own row opens it.
+    expect(within(rows()[1]!).queryByRole('button')).toBeNull()
+  })
+
+  // Scenarios 13 and 21.
+  it.each([
+    ['the close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+  ])('discards changes when closed with %s, and returns focus to your row', (_, close) => {
+    const { saveIdentity } = show(lobby([player(1)]))
+    fireEvent.click(ownRow())
+    fireEvent.change(handleField(), { target: { value: 'Night Owl' } })
+    close()
+    expect(sheet()).toBeNull()
+    expect(saveIdentity).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(ownRow())
+    fireEvent.click(ownRow())
+    expect(handleField().value).toBe('Grumpy Tiger')
+  })
+
+  // Scenario 12, client side.
+  it('saves the trimmed handle and chosen icon, then closes', async () => {
+    const { saveIdentity } = show(lobby([player(1)]))
+    fireEvent.click(ownRow())
+    fireEvent.change(handleField(), { target: { value: ' Night Owl ' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Owl' }))
+    await save()
+    expect(saveIdentity).toHaveBeenCalledWith({ handle: 'Night Owl', icon: '🦉' })
+    expect(sheet()).toBeNull()
+  })
+
+  // Scenarios 14, 16, 17 and 23.
+  it.each([
+    ['', 'Enter a handle.'],
+    ['   ', 'Enter a handle.'],
+    ['puzzled panda', 'Another player is already using that handle.'],
+  ])(
+    'refuses %j before sending, with an announced error and the input kept',
+    async (value, text) => {
+      const { saveIdentity } = show(lobby([player(1), player(2)]))
+      fireEvent.click(ownRow())
+      fireEvent.change(handleField(), { target: { value } })
+      await save()
+      expect(screen.getByRole('alert').textContent).toBe(text)
+      expect(handleField().getAttribute('aria-describedby')).toBe('identity-error')
+      expect(handleField().value).toBe(value)
+      expect(saveIdentity).not.toHaveBeenCalled()
+    },
+  )
+
+  // Scenarios 14 and 15: refusals from the server, and no reply.
+  it.each([
+    ['taken', 'Another player is already using that handle.'],
+    ['network', "Couldn't save. Check your connection and try again."],
+  ])('keeps the input and shows an error when the server answers %s', async (reason, text) => {
+    const saveIdentity = vi.fn(() => Promise.resolve({ ok: false as const, reason }))
+    show(lobby([player(1)]), undefined, saveIdentity)
+    fireEvent.click(ownRow())
+    fireEvent.change(handleField(), { target: { value: 'Night Owl' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Owl' }))
+    await save()
+    expect(screen.getByRole('alert').textContent).toBe(text)
+    expect(handleField().value).toBe('Night Owl')
+    expect(screen.getByRole('radio', { name: 'Owl' })).toHaveProperty('checked', true)
+    expect(sheet()).toBeTruthy()
+  })
+
+  // Scenario 18.
+  it('stops the handle at 20 characters and says so', () => {
+    show(lobby([player(1)]))
+    fireEvent.click(ownRow())
+    expect(handleField().maxLength).toBe(20)
+    fireEvent.change(handleField(), { target: { value: 'x'.repeat(20) } })
+    expect(screen.getByRole('alert').textContent).toBe('Handles can be up to 20 characters.')
+  })
+
+  // Scenario 19.
+  it('offers no edit control while you are playing in a round', () => {
+    show(
+      lobby([player(1), player(2), player(3)], {
+        phase: 'countdown',
+        roundNumber: 1,
+        countdownEndsAt: Date.now() + 3000,
+      }),
+    )
+    expect(screen.queryByRole('button', { name: /Edit your identity/ })).toBeNull()
+  })
+
+  // Scenario 20.
+  it('shows a long handle in full, allowed to wrap', () => {
+    const long = 'Supercalifragilistic'
+    show(lobby([player(1), player(2, { handle: long })]))
+    expect(within(rows()[1]!).getByText(long).className).toContain('player-handle')
   })
 })

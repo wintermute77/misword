@@ -8,6 +8,7 @@ import {
   addPlayer,
   eligiblePlayers,
   startRound,
+  updateIdentity,
   connect,
   createSession,
   disconnect,
@@ -240,5 +241,68 @@ describe('starting a round (ticket 05)', () => {
     if (!first.ok) throw new Error(first.reason)
     expect(start(first.state, 'p1', state.revision)).toEqual({ ok: false, reason: 'stale' })
     expect(start(first.state)).toEqual({ ok: false, reason: 'wrong-phase' })
+  })
+})
+
+describe('updateIdentity (ticket 06)', () => {
+  // Owner p1 "Bemused Panda", p2 "Sam" (active) and p3 "Wolf" (waiting).
+  const base = (): SessionState => {
+    const state = fresh()
+    return {
+      ...state,
+      players: [
+        ...state.players,
+        { id: 'p2', handle: 'Sam', icon: '🦊', score: 0, joinedAt: 2, membership: 'active' },
+        { id: 'p3', handle: 'Wolf', icon: '🐺', score: 0, joinedAt: 3, membership: 'waiting' },
+      ],
+    }
+  }
+  const change = (handle: string, icon = '🦉', playerId = 'p1', state = base()) =>
+    updateIdentity(state, playerId, { handle, icon })
+
+  // Scenario 1.
+  it("replaces the player's handle and icon, trimmed, and bumps the revision", () => {
+    const result = change('  Night Owl ')
+    if (!result.ok) throw new Error(result.reason)
+    expect(result.state.players[0]).toMatchObject({ handle: 'Night Owl', icon: '🦉' })
+    expect(result.state.revision).toBe(1)
+    expect(result.state.players[1]).toEqual(base().players[1])
+  })
+
+  // Scenarios 2 and 3.
+  it.each(['', '   '])('refuses an empty handle %j as required', (handle) => {
+    expect(change(handle)).toEqual({ ok: false, reason: 'required' })
+  })
+
+  // Scenario 4.
+  it('accepts 20 characters and refuses 21', () => {
+    expect(change('x'.repeat(20)).ok).toBe(true)
+    expect(change('x'.repeat(21))).toEqual({ ok: false, reason: 'too-long' })
+  })
+
+  // Scenario 5.
+  it("refuses another player's handle, ignoring case, but allows recasing your own", () => {
+    expect(change('sam')).toEqual({ ok: false, reason: 'taken' })
+    expect(change('SAM', '🦊', 'p2').ok).toBe(true)
+  })
+
+  // Scenario 6.
+  it('refuses an icon that is not one of the animals', () => {
+    expect(change('Night Owl', '💩')).toEqual({ ok: false, reason: 'unsupported-icon' })
+  })
+
+  // Scenarios 7 and 8.
+  it.each(['countdown', 'clues', 'voting'] as const)(
+    'in %s, refuses an active player but allows a waiting one',
+    (phase) => {
+      const state = { ...base(), phase }
+      expect(change('Night Owl', '🦉', 'p2', state)).toEqual({ ok: false, reason: 'not-allowed' })
+      expect(change('Night Owl', '🦉', 'p3', state).ok).toBe(true)
+    },
+  )
+
+  it('allows changes between rounds, and refuses them once the session has ended', () => {
+    expect(change('Night Owl', '🦉', 'p2', { ...base(), phase: 'interRound' }).ok).toBe(true)
+    expect(change('Night Owl', '🦉', 'p2', { ...base(), phase: 'ended' }).ok).toBe(false)
   })
 })

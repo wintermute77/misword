@@ -305,6 +305,90 @@ body {
   margin: 0;
 }
 
+/* Own row: the identity part is a button that opens the identity sheet (WF-04) */
+.player-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.player-identity.is-editable {
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.edit-hint {
+  color: var(--color-accent-brass);
+}
+
+/* Identity sheet (WF-04) */
+.identity-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.identity-form p {
+  margin: 0;
+}
+.text-field {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  background: var(--color-paper-card);
+  border: 1px solid var(--color-border-hairline);
+  border-bottom: 2px solid var(--color-ink-primary);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-primary);
+}
+.text-field[aria-invalid='true'] {
+  border-bottom-color: var(--color-accent-crimson);
+}
+.icon-choices {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.icon-choices legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+.icon-choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  font-size: 24px;
+  background: var(--color-paper-card);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.icon-choice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.icon-choice:has(input:checked) {
+  background: var(--color-accent-brass-tint);
+  border: 2px solid var(--color-accent-brass);
+}
+.icon-choice:has(input:focus-visible) {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: 2px;
+}
+
 /* Countdown (minimal WF-05), over the lobby */
 .type-countdown {
   font: 700 72px/1 var(--font-display);

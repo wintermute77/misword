@@ -45,7 +45,14 @@ export const ServerMessage = z.discriminatedUnion('type', [
   // serverTime lets the client correct for its own clock when showing server deadlines.
   z.object({ type: z.literal('snapshot'), view: SessionView, serverTime: z.number() }),
   // An intent the server refused. A fresh snapshot follows, so clients need not show anything.
-  z.object({ type: z.literal('rejected'), intent: z.string(), reason: z.string() }),
+  // Replies to an intent that carries a requestId, so the sender can match them up.
+  z.object({ type: z.literal('accepted'), requestId: z.string() }),
+  z.object({
+    type: z.literal('rejected'),
+    intent: z.string(),
+    reason: z.string(),
+    requestId: z.string().optional(),
+  }),
 ])
 export type ServerMessage = z.infer<typeof ServerMessage>
 
@@ -56,6 +63,14 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('startRound'),
     expectedRevision: z.number().int().nonnegative(),
+  }),
+  // A player changes their own handle and icon (ticket 06). It names no player: it always
+  // applies to the socket's own player.
+  z.object({
+    type: z.literal('updateIdentity'),
+    requestId: z.string().min(1).max(100),
+    handle: z.string().max(200),
+    icon: z.string().max(20),
   }),
 ])
 export type ClientMessage = z.infer<typeof ClientMessage>

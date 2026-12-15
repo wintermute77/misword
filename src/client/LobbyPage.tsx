@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { sessionPath, type PlayerView } from '../shared/protocol.ts'
+import { animalName } from '../game/identity.ts'
+import { sessionPath, type PlayerView, type SessionView } from '../shared/protocol.ts'
+import { IdentitySheet, type SaveIdentity } from './IdentitySheet.tsx'
 import { joinSession } from './api.ts'
 import { loadCredential, saveCredential } from './credentials.ts'
 import { messageFor } from './join-messages.ts'
@@ -86,7 +88,11 @@ function JoinByUrl({
 }
 
 function Lobby({ sessionId, credential }: { sessionId: string; credential: string }) {
-  const { view, status, send, clockOffset } = useSessionSocket(sessionId, credential)
+  const { view, status, send, request, clockOffset } = useSessionSocket(sessionId, credential)
+  const saveIdentity: SaveIdentity = useCallback(
+    (identity) => request({ type: 'updateIdentity', requestId: crypto.randomUUID(), ...identity }),
+    [request],
+  )
   // The server refused the stored credential, for example because the session expired.
   if (status === 'rejected') return <Unavailable />
   if (!view) {
@@ -98,7 +104,9 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
   }
 
   const me = view.players.find((p) => p.id === view.you)
-  if (me?.membership === 'waiting') return <WaitingScreen me={me} code={view.code} />
+  if (me?.membership === 'waiting') {
+    return <WaitingScreen view={view} me={me} saveIdentity={saveIdentity} />
+  }
 
   return (
     <>
@@ -109,6 +117,7 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
         statusText={status === 'connected' ? null : STATUS_TEXT[status]}
         clockOffset={clockOffset}
         send={send}
+        saveIdentity={saveIdentity}
       />
     </>
   )
@@ -116,19 +125,41 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
 
 // Minimal WF-09 for a player who joined during a round. Ticket 15 completes it. It must show
 // no information about the round in progress (ticket 04, Scenario 19).
-function WaitingScreen({ me, code }: { me: PlayerView; code: string }) {
+function WaitingScreen({
+  view,
+  me,
+  saveIdentity,
+}: {
+  view: SessionView
+  me: PlayerView
+  saveIdentity: SaveIdentity
+}) {
+  const [editing, setEditing] = useState(false)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const closeSheet = useCallback(() => {
+    setEditing(false)
+    editButton.current?.focus()
+  }, [])
+
   return (
     <main className="screen">
       <header className="status-bar">
-        <span className="type-body">Misword / {code}</span>
+        <span className="type-body">Misword / {view.code}</span>
       </header>
       <h1 className="type-heading">You're in!</h1>
       <p className="type-body">
-        <span aria-hidden="true">{me.icon} </span>
+        <span role="img" aria-label={animalName(me.icon)}>
+          {me.icon}
+        </span>{' '}
         {me.handle}
       </p>
+      {/* Ticket 06, Scenario 11. */}
+      <button ref={editButton} className="btn-secondary" onClick={() => setEditing(true)}>
+        Edit identity
+      </button>
       <p className="type-body">A round is in progress</p>
       <p className="type-body">You join when the next round begins.</p>
+      {editing && <IdentitySheet view={view} me={me} save={saveIdentity} onClose={closeSheet} />}
     </main>
   )
 }

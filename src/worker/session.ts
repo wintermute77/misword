@@ -7,6 +7,7 @@ import {
   createSession,
   disconnect,
   startRound,
+  updateIdentity,
   type SessionState,
 } from '../game/session.ts'
 import {
@@ -137,6 +138,18 @@ export class Session extends DurableObject<Env> {
       )
       if (result.ok) await this.update(result.state)
       else this.reject(ws, current, playerId, parsed.type, result.reason)
+    }
+    if (parsed.type === 'updateIdentity') {
+      // Always the socket's own player, so no one can change another player (ticket 06).
+      const { requestId, handle, icon } = parsed
+      const result = updateIdentity(current, playerId, { handle, icon })
+      if (!result.ok) {
+        this.send(ws, { type: 'rejected', intent: parsed.type, reason: result.reason, requestId })
+        return
+      }
+      // The new snapshot goes out first, so the sender's view is current when the sheet closes.
+      await this.update(result.state)
+      this.send(ws, { type: 'accepted', requestId })
     }
   }
 

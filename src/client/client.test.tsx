@@ -346,6 +346,10 @@ describe('Waiting player (ticket 04)', () => {
     // No other player, role or phase information.
     expect(screen.queryByText('Grumpy Tiger')).toBeNull()
     expect(screen.queryByText(/clues/i)).toBeNull()
+
+    // Ticket 06, Scenario 11.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit identity' }))
+    expect(screen.getByRole('dialog', { name: 'Your identity' })).toBeTruthy()
   })
 })
 
