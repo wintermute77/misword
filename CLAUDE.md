@@ -37,6 +37,18 @@ player, session owner (not host or admin), guesser (not imposter or spy), inside
 
 - Remote: `origin` → `https://wintermute77@github.com/wintermute77/misword.git`. A repo-local credential helper replaces the keychain for github.com and returns `gh auth token --user wintermute77`. That works whichever `gh` account is active (normally `ekinoben`). `gh auth git-credential` can't be used here, because it only serves the active account. SSH to GitHub is blocked on this network. The token has no `workflow` scope, so pushing `.github/workflows/` files would need `gh auth refresh -s workflow` for `wintermute77`.
 - Local identity for this repo only: the `wintermute77` noreply email. Do not change the global config.
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Vite dev server with the Worker and Durable Objects in workerd. Listens on the LAN, so phones can connect. |
+| `npm run check` | Typecheck, oxlint, Prettier check and all tests. Run this before every PR. |
+| `npm test -- --project game` | One Vitest project: `game` (pure rules, Node), `worker` (workerd) or `client` (jsdom) |
+| `npm run format` | Prettier on the code. Markdown and documents are excluded. |
+| `npm run types` | Regenerate `worker-configuration.d.ts` (gitignored) after changing `wrangler.jsonc` |
+
+Code layout: `src/client` (React), `src/worker` (Worker and Durable Objects), `src/game` (pure rules, no `cloudflare:*` imports), `src/shared` (protocol types and zod schemas). Tests sit next to the code as `*.test.ts(x)`.
+
 ## Development process
 
 We work through the tickets in `tickets/2026-12-15-1230/` roughly in their numbered order. Epics (01, 07, 16) only group tickets.
