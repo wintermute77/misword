@@ -250,12 +250,15 @@ export type ChoiceRefusal =
   | 'self'
   | 'not-a-participant'
   | 'bad-index'
+  | 'confirmed'
 export type ChoiceResult = { ok: true; state: SessionState } | { ok: false; reason: ChoiceRefusal }
 
 function choiceRound(state: SessionState, playerId: string, roundNumber: number) {
   if (!CHOICE_PHASES.includes(state.phase) || !state.round) return 'wrong-phase' as const
   if (state.round.number !== roundNumber) return 'wrong-round' as const
   if (!state.round.participants.includes(playerId)) return 'not-in-round' as const
+  // A confirmed choice is locked (ticket 12, Scenario 6).
+  if (state.round.confirmed.includes(playerId)) return 'confirmed' as const
   return state.round
 }
 
@@ -317,4 +320,54 @@ export function endClues(
   if (state.phase !== 'clues' || !state.round) return { ok: false, reason: 'wrong-phase' }
   if (state.round.number !== request.round) return { ok: false, reason: 'wrong-round' }
   return { ok: true, state: { ...state, phase: 'voting', revision: state.revision + 1 } }
+}
+
+export type ConfirmRefusal = ChoiceRefusal | 'no-choice'
+export type ConfirmResult =
+  { ok: true; state: SessionState; changed: boolean } | { ok: false; reason: ConfirmRefusal }
+
+// A player confirms the choice named in the request (ticket 12). It is checked like a tap, then
+// recorded and locked in the same step. A repeat of the same confirmation changes nothing
+// (Scenario 7). When the last participant confirms, voting closes in this same step, so it can
+// only close once (Scenarios 9–11). Scoring and the reveal come with ticket 13.
+export function confirmChoice(
+  state: SessionState,
+  playerId: string,
+  request: { round: number; playerId?: string | undefined; index?: number | undefined },
+): ConfirmResult {
+  const round = state.round
+  if (state.phase !== 'voting' || !round) return { ok: false, reason: 'wrong-phase' }
+  if (round.number !== request.round) return { ok: false, reason: 'wrong-round' }
+  const isGuesser = round.guesserId === playerId
+  const choice = isGuesser ? request.index : request.playerId
+  if (choice === undefined) return { ok: false, reason: 'no-choice' }
+
+  if (round.confirmed.includes(playerId)) {
+    const current = isGuesser ? round.guess : round.suspects[playerId]
+    return current === choice
+      ? { ok: true, state, changed: false }
+      : { ok: false, reason: 'confirmed' }
+  }
+
+  const chosen = isGuesser
+    ? chooseItem(state, playerId, { round: request.round, index: request.index! })
+    : chooseSuspect(state, playerId, { round: request.round, playerId: request.playerId! })
+  if (!chosen.ok) return chosen
+  const confirmedRound = { ...chosen.state.round!, confirmed: [...round.confirmed, playerId] }
+  const allConfirmed = round.participants.every((id) => confirmedRound.confirmed.includes(id))
+  return {
+    ok: true,
+    changed: true,
+    state: {
+      ...chosen.state,
+      round: confirmedRound,
+      ...(allConfirmed && {
+        phase: 'interRound' as const,
+        // Waiting players become active at the inter-round boundary (UI spec §5).
+        players: chosen.state.players.map((p) =>
+          p.membership === 'waiting' ? { ...p, membership: 'active' as const } : p,
+        ),
+      }),
+    },
+  }
 }

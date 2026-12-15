@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { animalName } from '../game/identity.ts'
 import type { ClientMessage, RoundView, SessionView } from '../shared/protocol.ts'
 import { phaseLabel } from './snapshot.ts'
+import type { RequestResult } from './useSessionSocket.ts'
 
 // WF-06A (insider) and WF-06B (guesser), and the same screen during voting (WF-07A, WF-07B).
 // Role parity: both roles render exactly the same structure. Every row keeps its badge and
@@ -9,6 +10,9 @@ import { phaseLabel } from './snapshot.ts'
 // is made (Scenario 27) and the two roles' screens have the same shape (Scenario 16).
 // Nothing here is announced automatically: the role and target are read only on request
 // (Scenario 31).
+
+// Shown when a confirmation is refused or gets no reply (ticket 12, Scenario 20).
+export const CONFIRM_FAILED = "Couldn't confirm. Check your connection and try again."
 
 // How long a tap shows before the server confirms it. A refusal puts the old choice back.
 const PENDING_MS = 3000
@@ -26,10 +30,12 @@ export function RoundScreen({
   view,
   round,
   send,
+  request,
 }: {
   view: SessionView
   round: RoundView
   send: (message: ClientMessage) => boolean
+  request: (message: Extract<ClientMessage, { requestId: string }>) => Promise<RequestResult>
 }) {
   const isInsider = round.role === 'insider'
   const isOwner = view.players.find((p) => p.id === view.you)?.isOwner ?? false
@@ -60,6 +66,36 @@ export function RoundScreen({
   const [endingFrom, setEndingFrom] = useState<number | null>(null)
   const ending = endingFrom === view.revision
 
+  // Confirming (ticket 12). The choice shows as locked only once the server has accepted it:
+  // its snapshot, which arrives before the reply, sets round.confirmed.
+  const locked = round.confirmed
+  const [confirming, setConfirming] = useState(false)
+  const [confirmError, setConfirmError] = useState(false)
+  const choiceLabel = isInsider
+    ? selectedPlayerId && byId.get(selectedPlayerId)?.handle
+    : selectedItemIndex !== null && round.items[selectedItemIndex]
+  const confirm = () => {
+    if (confirming || !choiceLabel) return
+    setConfirming(true)
+    setConfirmError(false)
+    // The confirmation names the choice the button shows, so a tap still in flight can't
+    // change what is confirmed.
+    void request({
+      type: 'confirmChoice',
+      requestId: crypto.randomUUID(),
+      round: round.number,
+      ...(isInsider ? { playerId: selectedPlayerId! } : { index: selectedItemIndex! }),
+    }).then((result) => {
+      setConfirming(false)
+      if (!result.ok) setConfirmError(true)
+    })
+  }
+  const confirmText = isInsider ? 'Confirm vote' : 'Confirm guess'
+  // The state class for a row in the list the player chooses from.
+  const choiceState = (selected: boolean) =>
+    locked ? (selected ? 'is-confirmed' : 'is-locked') : selected ? 'is-selected' : ''
+  const choiceBadge = (selected: boolean) => (selected ? (locked ? 'Confirmed' : 'Selected') : '')
+
   return (
     <main className="screen round-screen">
       <header className="status-bar">
@@ -88,11 +124,12 @@ export function RoundScreen({
               key={index}
               name="round-item"
               selectable={!isInsider}
+              disabled={locked}
               checked={selected}
               onChoose={() => chooseItem(index)}
-              state={isTarget ? 'is-target' : selected ? 'is-selected' : ''}
+              state={isTarget ? 'is-target' : isInsider ? '' : choiceState(selected)}
               label={<span className="choice-label type-item">{item}</span>}
-              badge={isTarget ? 'Target' : selected ? 'Selected' : ''}
+              badge={isTarget ? 'Target' : isInsider ? '' : choiceBadge(selected)}
             />
           )
         })}
@@ -113,10 +150,12 @@ export function RoundScreen({
               key={id}
               name="round-suspect"
               selectable={isInsider}
-              disabled={isMe}
+              disabled={isMe || locked}
               checked={selected}
               onChoose={() => chooseSuspect(id)}
-              state={selected ? 'is-selected' : isMe ? 'is-me' : ''}
+              state={
+                isInsider && (selected || locked) ? choiceState(selected) : isMe ? 'is-me' : ''
+              }
               label={
                 <>
                   <span className="choice-number type-body">{index + 1}.</span>
@@ -133,7 +172,7 @@ export function RoundScreen({
                   </span>
                 </>
               }
-              badge={selected ? 'Selected' : isMe ? ordinal(index + 1) : ''}
+              badge={selected ? choiceBadge(selected) : isMe ? ordinal(index + 1) : ''}
             />
           )
         })}
@@ -150,10 +189,27 @@ export function RoundScreen({
           >
             End clues
           </button>
-        ) : (
+        ) : view.phase === 'voting' && locked ? (
+          // No names: only how many have confirmed (Scenarios 21–23).
           <p className="type-body hint">
-            {view.phase === 'clues' ? 'Waiting for clues to finish' : ''}
+            Confirmed / waiting...
+            <span className="confirm-count">
+              {round.confirmedCount ?? 0} of {round.speakingOrder.length} confirmed
+            </span>
           </p>
+        ) : view.phase === 'voting' ? (
+          <>
+            {confirmError && (
+              <p className="type-body error" role="alert">
+                {CONFIRM_FAILED}
+              </p>
+            )}
+            <button className="btn-primary" disabled={!choiceLabel || confirming} onClick={confirm}>
+              {choiceLabel ? `${confirmText}: ${choiceLabel}` : confirmText}
+            </button>
+          </>
+        ) : (
+          <p className="type-body hint">Waiting for clues to finish</p>
         )}
       </footer>
     </main>

@@ -50,5 +50,9 @@ function roundFor(state: SessionState, viewerId: string): RoundView | null {
     // has the same shape for both roles.
     selectedPlayerId: isGuesser ? null : (round.suspects[viewerId] ?? null),
     selectedItemIndex: isGuesser ? round.guess : null,
+    // Whether the viewer has confirmed, and, only once they have, how many have (ticket 12).
+    // Never who.
+    confirmed: round.confirmed.includes(viewerId),
+    confirmedCount: round.confirmed.includes(viewerId) ? round.confirmed.length : null,
   }
 }

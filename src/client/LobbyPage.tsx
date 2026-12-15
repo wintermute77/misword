@@ -115,7 +115,7 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
     return (
       <>
         <LiveAnnouncer message={`Phase: ${phaseLabel(view.phase)}`} />
-        <RoundScreen view={view} round={view.round} send={send} />
+        <RoundScreen view={view} round={view.round} send={send} request={request} />
       </>
     )
   }

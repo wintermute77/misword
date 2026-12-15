@@ -477,6 +477,28 @@ label.choice-hit {
 .choice-row.is-selected .choice-badge {
   color: var(--color-accent-brass);
 }
+/* A confirmed choice (ticket 12): sage, with the other rows sunken and inert. */
+.choice-row.is-confirmed {
+  background: var(--color-accent-sage-tint);
+  border-color: var(--color-accent-sage);
+}
+.choice-row.is-confirmed .choice-badge {
+  color: var(--color-accent-sage);
+}
+.choice-row.is-confirmed .choice-badge::after {
+  content: ' ✓';
+}
+.choice-row.is-locked {
+  background: var(--color-paper-sunken);
+  color: var(--color-ink-secondary);
+}
+.choice-row.is-locked label.choice-hit,
+.choice-row.is-confirmed label.choice-hit {
+  cursor: default;
+}
+.confirm-count {
+  display: block;
+}
 .choice-row.is-me .choice-badge {
   color: var(--color-ink-secondary);
 }
