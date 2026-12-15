@@ -15,6 +15,7 @@ Mobile-browser party game for co-located players (word association, deduction an
 | `data/prompt-*.md` | Prompts used to generate and adversarially evaluate item sets | Reference only, not used at runtime |
 | `tickets/2026-12-15-1230/` | 21 refined tickets in three Epics (01 Joining and lobby, 07 Round gameplay, 16 Session control and recovery). `session.md` is the index; `input.md` has the Product Owner decisions | Acceptance criteria per feature |
 | `.claude/ticket-framework.md` | Terminology overrides for the ticket framework | |
+| `adr/` | Architecture Decision Records. `adr/README.md` is the index | Governs architecture and stack |
 
 When documents disagree, ticket acceptance criteria (refined later) win over the UI spec, and the UI spec wins over the design document on interface behaviour. The design document wins on game rules.
 
@@ -35,18 +36,23 @@ player, session owner (not host or admin), guesser (not imposter or spy), inside
 
 - Remote: `origin` → `https://wintermute77@github.com/wintermute77/misword.git`. A repo-local credential helper replaces the keychain for github.com and returns `gh auth token --user wintermute77`. That works whichever `gh` account is active (normally `ekinoben`). `gh auth git-credential` can't be used here, because it only serves the active account. SSH to GitHub is blocked on this network. The token has no `workflow` scope, so pushing `.github/workflows/` files would need `gh auth refresh -s workflow` for `wintermute77`.
 - Local identity for this repo only: the `wintermute77` noreply email. Do not change the global config.
+## Architecture decisions
+
+- Architectural decisions live in `adr/` as Nygard-style ADRs, and `adr/README.md` indexes them. An architectural decision is about hosting, framework, storage, transport, deployment, or a pattern the whole codebase follows.
+- Before making or changing an architectural choice, check the existing ADRs. Record a new decision as a new ADR, and add it to the index.
+- Never edit the decision in an accepted ADR. Write a new ADR, and mark the old one `Superseded by NNNN`.
+
 ## Tech stack
 
-Agreed 2026-12-15. Target cost: £0 on the Workers Free plan. Flag anything that would add a running cost before adding it.
+The reasons for each choice are in the ADRs; this is the summary for coding.
 
-- **Frontend:** Vite + React + TypeScript SPA, served as static assets by the same Worker. We chose this over Next.js because the app is client-only and the logic lives in the backend.
-- **Backend:** one Worker with the Cloudflare Vite plugin (runs workerd locally).
-- **Real time:** one Durable Object per session, written directly against the WebSocket Hibernation API (no PartyServer). It sends each player their own projection.
-  - After hibernation the object's memory is empty. Persist state in Durable Object SQLite or in socket attachments, and treat in-memory state as a cache.
-  - Use alarms for the countdown deadline, disconnect grace, owner-transfer grace and session expiry.
-  - Every deploy restarts Durable Objects and drops sockets, so clients must reconnect and resync.
-- **Session codes:** a singleton registry Durable Object maps the four-digit code to the session ID and guarantees uniqueness. Do not use KV for this, because it is eventually consistent.
-- **Storage:** Durable Object SQLite only. No D1 or KV. Item sets are bundled from `data/items.csv` at build time.
-- **Game logic:** pure functions (`state + intent → state + per-player projections`), kept separate from the Durable Object plumbing and unit-tested on their own.
-- **Testing:** Vitest with the Workers test pool.
-- **Deployment:** Workers Builds (Cloudflare's GitHub integration) on the personal Cloudflare account. Pushes to `main` deploy; branches get preview URLs.
+- **Hosting (ADR 2):** Cloudflare Workers Free plan, with a target cost of £0. Flag anything that would add a running cost before adding it.
+- **Frontend (ADR 3):** Vite + React + TypeScript SPA, served as static assets by the same Worker. The Cloudflare Vite plugin runs everything locally in workerd.
+- **Real time (ADR 4):** one Durable Object per session, written directly against the WebSocket Hibernation API.
+  - Memory is empty after hibernation. Persist state in SQLite or in socket attachments, and treat in-memory state as a cache.
+  - Every deploy drops all sockets, so clients must reconnect and resync from a snapshot.
+  - An object has one alarm at a time, so schedule the earliest pending deadline.
+- **Session codes (ADR 5):** a singleton registry Durable Object. Never use KV for codes.
+- **Storage (ADR 6):** Durable Object SQLite only. `data/items.csv` is bundled into the Worker at build time.
+- **Game rules (ADR 7):** pure functions with no Cloudflare imports. Randomness and time are passed in. Testing uses Vitest, with the Workers test pool for the Durable Objects.
+- **Deployment (ADR 8):** Workers Builds. A push to `main` deploys; other branches get preview URLs.
