@@ -154,6 +154,10 @@ describe('confirming (ticket 12)', () => {
       )
       expect(revisions.size).toBe(1)
     }
+    // Ticket 13, Scenario 15: everyone receives the same scored result.
+    const results = sockets.map((s) => s.views.at(-1)!.result)
+    expect(results[0]).toMatchObject({ voided: false, guesserId: idOf(guesser) })
+    for (const result of results) expect(result).toEqual(results[0])
     const stub = env.SESSION.get(env.SESSION.idFromString(sockets[0]!.views.at(-1)!.sessionId))
     const state = await runInDurableObject(stub, async (_instance, ctx) =>
       ctx.storage.get<SessionState>('state'),

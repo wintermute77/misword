@@ -10,6 +10,7 @@ import {
   eligiblePlayers,
   chooseItem,
   chooseSuspect,
+  closeVoting,
   confirmChoice,
   endClues,
   endCountdown,
@@ -767,6 +768,92 @@ describe('clue phase choices (ticket 11)', () => {
       })
       const payload = JSON.stringify(projectFor(next, insiders[1]))
       expect(payload).not.toContain('"selectedItemIndex":1')
+    })
+  })
+
+  // Ticket 13.
+  describe('closing voting scores the round', () => {
+    function closed() {
+      const { state, guesser, insiders } = inClues()
+      let next = ok(endClues(state, 'p1', { round: 1 }))
+      const target = next.round!.targetIndex
+      next = ok(confirmChoice(next, guesser, { round: 1, index: target }))
+      next = ok(confirmChoice(next, insiders[0], { round: 1, playerId: guesser }))
+      next = ok(confirmChoice(next, insiders[1], { round: 1, playerId: guesser }))
+      next = ok(confirmChoice(next, insiders[2], { round: 1, playerId: insiders[0] }))
+      return { state: next, guesser, insiders }
+    }
+
+    // Scenario 12, and ticket 09's selection history.
+    it('adds the points to the totals and records the round in the history', () => {
+      const { state, guesser, insiders } = closed()
+      const score = (id: string) => state.players.find((p) => p.id === id)!.score
+      expect(state.phase).toBe('interRound')
+      // 1 incorrect − 2 correct + 2 for the target.
+      expect(score(guesser)).toBe(1)
+      expect([score(insiders[0]), score(insiders[1]), score(insiders[2])]).toEqual([1, 1, 0])
+      expect(state.players.find((p) => p.id === guesser)!.guesserCount).toBe(1)
+      expect(state.boostedPlayerIds).toEqual([insiders[2]])
+    })
+
+    // Scenario 14.
+    it('scores only once', () => {
+      const { state, guesser } = closed()
+      expect(confirmChoice(state, guesser, { round: 1, index: 0 })).toEqual({
+        ok: false,
+        reason: 'wrong-phase',
+      })
+    })
+
+    // Scenario 15: everyone gets the full result, including the session owner and non-participants.
+    it('reveals the target, the guesser, the guess, every vote and every point', () => {
+      const { state, guesser, insiders } = closed()
+      const result = projectFor(state, insiders[0]).result!
+      expect(result).toMatchObject({
+        number: 1,
+        voided: false,
+        targetIndex: state.round!.targetIndex,
+        guesserId: guesser,
+        guess: state.round!.targetIndex,
+        correctVotes: 2,
+        incorrectVotes: 1,
+      })
+      expect(result.rows.map((r) => r.points)).toEqual([1, 1, 1, 0])
+      expect(Object.fromEntries(result.rows.map((r) => [r.playerId, r.votedFor]))).toEqual({
+        [guesser]: null,
+        [insiders[0]]: guesser,
+        [insiders[1]]: guesser,
+        [insiders[2]]: insiders[0],
+      })
+      expect(projectFor(state, guesser).result).toEqual(result)
+    })
+
+    // Scenarios 13 and 16: a voided round (reachable from ticket 18's early close) keeps its
+    // secrets, gives no points, and leaves the selection history alone.
+    it('voids a round with fewer than two valid votes, and reveals none of its secrets', () => {
+      const { state, guesser, insiders } = inClues()
+      let voting = ok(endClues({ ...state, boostedPlayerIds: [insiders[2]] }, 'p1', { round: 1 }))
+      // One confirmed vote, and one provisional vote that doesn't count.
+      voting = ok(confirmChoice(voting, insiders[0], { round: 1, playerId: guesser }))
+      voting = ok(chooseSuspect(voting, insiders[1], { round: 1, playerId: guesser }))
+      const voided = closeVoting(voting)
+      expect(voided.phase).toBe('interRound')
+      expect(voided.players.map((p) => p.score)).toEqual([0, 0, 0, 0])
+      expect(voided.players.map((p) => p.guesserCount)).toEqual([0, 0, 0, 0])
+      expect(voided.boostedPlayerIds).toEqual([])
+      for (const viewer of voided.round!.participants) {
+        const result = projectFor(voided, viewer).result!
+        expect(result).toMatchObject({
+          voided: true,
+          items: null,
+          targetIndex: null,
+          guesserId: null,
+          guess: null,
+          correctVotes: null,
+          incorrectVotes: null,
+        })
+        expect(result.rows.every((r) => r.points === 0 && r.votedFor === null)).toBe(true)
+      }
     })
   })
 })

@@ -17,6 +17,7 @@ const view = (revision: number, sessionId = 's1'): SessionView => ({
   roundNumber: 0,
   inRound: false,
   round: null,
+  result: null,
   countdownEndsAt: null,
   players: [],
 })
@@ -301,6 +302,7 @@ describe('Waiting player (ticket 04)', () => {
       roundNumber: 1,
       inRound: false,
       round: null,
+      result: null,
       countdownEndsAt: null,
       players: [
         {
@@ -368,6 +370,7 @@ describe('Round routing (ticket 10)', () => {
       roundNumber: 1,
       inRound: false,
       round: null,
+      result: null,
       countdownEndsAt: null,
       players: [
         {
@@ -469,5 +472,67 @@ describe('LiveAnnouncer', () => {
 
     rerender(<LiveAnnouncer message={`Phase: ${phaseLabel('clues')}`} />)
     expect(screen.getByRole('status').textContent).toBe('Phase: Clues')
+  })
+})
+
+describe('Reveal routing (ticket 13)', () => {
+  // Scenario 26.
+  it('shows the results between rounds and announces them', async () => {
+    const snapshot: SessionView = {
+      sessionId: 'abc123',
+      code: '0042',
+      phase: 'interRound',
+      revision: 9,
+      you: 'p2',
+      roundNumber: 2,
+      inRound: true,
+      round: null,
+      result: {
+        number: 2,
+        voided: true,
+        items: null,
+        targetIndex: null,
+        guesserId: null,
+        guess: null,
+        correctVotes: null,
+        incorrectVotes: null,
+        rows: [{ playerId: 'p2', votedFor: null, points: 0 }],
+      },
+      countdownEndsAt: null,
+      players: [
+        {
+          id: 'p2',
+          membership: 'active',
+          handle: 'Puzzled Panda',
+          icon: '🐼',
+          score: 0,
+          isOwner: false,
+          connected: true,
+        },
+      ],
+    }
+    class SnapshotWebSocket extends EventTarget {
+      constructor() {
+        super()
+        setTimeout(() => {
+          this.dispatchEvent(new Event('open'))
+          this.dispatchEvent(
+            new MessageEvent('message', {
+              data: JSON.stringify({ type: 'snapshot', view: snapshot, serverTime: Date.now() }),
+            }),
+          )
+        })
+      }
+      send() {}
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', SnapshotWebSocket)
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+
+    expect(await screen.findByText('Round 2 / Results')).toBeTruthy()
+    const announced = screen.getAllByRole('status').map((s) => s.textContent)
+    expect(announced).toContain('Round 2 results are available')
   })
 })

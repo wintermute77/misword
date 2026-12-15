@@ -8,6 +8,7 @@ import { loadCredential, saveCredential } from './credentials.ts'
 import { messageFor } from './join-messages.ts'
 import { LiveAnnouncer } from './LiveAnnouncer.tsx'
 import { LobbyScreen } from './Lobby.tsx'
+import { RevealScreen } from './RevealScreen.tsx'
 import { RoundScreen } from './RoundScreen.tsx'
 import { navigate } from './routing.ts'
 import { phaseLabel } from './snapshot.ts'
@@ -110,6 +111,14 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
   const roundInProgress = ROUND_PHASES.includes(view.phase)
   if (me && (me.membership === 'waiting' || (roundInProgress && !view.inRound))) {
     return <WaitingScreen view={view} me={me} saveIdentity={saveIdentity} />
+  }
+  if (view.result) {
+    return (
+      <>
+        <LiveAnnouncer message={`Round ${view.result.number} results are available`} />
+        <RevealScreen view={view} result={view.result} send={send} />
+      </>
+    )
   }
   if (view.round) {
     return (

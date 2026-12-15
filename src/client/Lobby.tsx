@@ -183,12 +183,15 @@ function PlayerRow({
   )
 }
 
-function StartGame({
+// Start game in the lobby, and Next round on the reveal (ticket 13).
+export function StartGame({
   view,
   send,
+  label = 'Start game',
 }: {
   view: SessionView
   send: (message: ClientMessage) => boolean
+  label?: string
 }) {
   const ready = view.players.filter(countsTowardsStart).length >= MIN_PLAYERS
   // The revision a start request was sent from. The button ignores taps until a newer snapshot
@@ -215,7 +218,7 @@ function StartGame({
           }
         }}
       >
-        Start game
+        {label}
       </button>
       {!ready && (
         <p id="start-hint" className="type-body hint">

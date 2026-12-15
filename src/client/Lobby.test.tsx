@@ -28,6 +28,7 @@ const lobby = (players: PlayerView[], extra: Partial<SessionView> = {}): Session
   roundNumber: 0,
   inRound: false,
   round: null,
+  result: null,
   countdownEndsAt: null,
   players,
   ...extra,
