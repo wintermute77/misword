@@ -1,0 +1,10 @@
+# Documents are written by hand; Prettier formats code only.
+*.md
+docs/
+data/
+design/
+tickets/
+package-lock.json
+worker-configuration.d.ts
+dist/
+.wrangler/
