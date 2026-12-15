@@ -1,4 +1,5 @@
 import type { Membership, SessionPhase } from '../shared/protocol.ts'
+import { checkIdentity, type Identity, type IdentityRefusal } from './identity.ts'
 
 // Authoritative session state. It lives only on the server; clients receive projections of it.
 // Credentials are deliberately not part of this state, so no projection can include them.
@@ -10,7 +11,7 @@ export const MIN_PLAYERS = 3
 export const COUNTDOWN_MS = 3000
 
 // A player who joins in these phases waits for the next round (ticket 04, Scenario 6).
-const ROUND_PHASES: readonly SessionPhase[] = ['countdown', 'clues', 'voting']
+export const ROUND_PHASES: readonly SessionPhase[] = ['countdown', 'clues', 'voting']
 // A round can be started from these phases.
 const STARTABLE_PHASES: readonly SessionPhase[] = ['lobby', 'interRound']
 
@@ -145,6 +146,24 @@ export function startRound(
       revision: state.revision + 1,
       roundNumber: state.roundNumber + 1,
       countdownEndsAt: now + COUNTDOWN_MS,
+    },
+  }
+}
+
+// A player changes their own handle and icon (ticket 06).
+export function updateIdentity(
+  state: SessionState,
+  playerId: string,
+  request: Identity,
+): { ok: true; state: SessionState } | { ok: false; reason: IdentityRefusal } {
+  const checked = checkIdentity(state, playerId, request)
+  if (!checked.ok) return checked
+  return {
+    ok: true,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      players: state.players.map((p) => (p.id === playerId ? { ...p, ...checked.identity } : p)),
     },
   }
 }

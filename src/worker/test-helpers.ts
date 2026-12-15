@@ -54,12 +54,16 @@ export async function connectAs(sessionId: string, credential: string) {
 
   const views: SessionView[] = []
   const rejections: Array<{ intent: string; reason: string }> = []
+  // Replies to intents that carry a requestId: 'accepted', or the refusal reason.
+  const replies = new Map<string, string>()
   let closeCode: number | null = null
   const waiters: Array<() => void> = []
   const wake = () => waiters.splice(0).forEach((w) => w())
   ws.addEventListener('message', (event) => {
     const message = ServerMessage.parse(JSON.parse(event.data as string))
     if (message.type === 'snapshot') views.push(message.view)
+    else if (message.type === 'accepted') replies.set(message.requestId, 'accepted')
+    else if (message.requestId) replies.set(message.requestId, message.reason)
     else rejections.push({ intent: message.intent, reason: message.reason })
     wake()
   })
@@ -88,6 +92,8 @@ export async function connectAs(sessionId: string, credential: string) {
     views,
     rejections,
     send: (message: unknown) => ws.send(JSON.stringify(message)),
+    replyTo: (requestId: string) =>
+      waitFor(() => replies.get(requestId), `a reply to ${requestId}`),
     nextRejection: (after: number) =>
       waitFor(() => rejections[after], `rejection number ${after + 1}`),
     nextViewAfter: (revision: number) =>

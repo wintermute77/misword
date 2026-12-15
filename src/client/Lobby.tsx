@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { ANIMALS } from '../game/identity.ts'
+import { useCallback, useRef, useState } from 'react'
+import { animalName, canEditIdentity } from '../game/identity.ts'
 import { countsTowardsStart, MIN_PLAYERS } from '../game/session.ts'
 import type { ClientMessage, PlayerView, SessionView } from '../shared/protocol.ts'
 import { CountdownOverlay } from './Countdown.tsx'
+import { IdentitySheet, type SaveIdentity } from './IdentitySheet.tsx'
 import { copyLink, shareLink, type InviteOutcome } from './invite.ts'
 
 // WF-03A (session owner) and WF-03B (other players).
@@ -12,15 +13,25 @@ export function LobbyScreen({
   statusText,
   clockOffset,
   send,
+  saveIdentity,
 }: {
   view: SessionView
   url: string
   statusText: string | null
   clockOffset: number
   send: (message: ClientMessage) => boolean
+  saveIdentity: SaveIdentity
 }) {
   const owner = view.players.find((p) => p.isOwner)
   const isOwner = owner?.id === view.you
+  const me = view.players.find((p) => p.id === view.you)
+  const canEdit = me !== undefined && canEditIdentity(view.phase, me.membership)
+  const [editing, setEditing] = useState(false)
+  const ownRow = useRef<HTMLButtonElement>(null)
+  const closeSheet = useCallback(() => {
+    setEditing(false)
+    ownRow.current?.focus()
+  }, [])
 
   return (
     <main className="screen lobby">
@@ -42,7 +53,13 @@ export function LobbyScreen({
         </div>
         <ol className="player-list">
           {view.players.map((p) => (
-            <PlayerRow key={p.id} player={p} isYou={p.id === view.you} />
+            <PlayerRow
+              key={p.id}
+              player={p}
+              isYou={p.id === view.you}
+              onEdit={p.id === view.you && canEdit ? () => setEditing(true) : undefined}
+              editRef={p.id === view.you ? ownRow : undefined}
+            />
           ))}
         </ol>
       </section>
@@ -57,6 +74,11 @@ export function LobbyScreen({
           </p>
         )}
       </footer>
+
+      {/* Closes by itself if a round starts while it is open (Scenario 19). */}
+      {editing && canEdit && me && (
+        <IdentitySheet view={view} me={me} save={saveIdentity} onClose={closeSheet} />
+      )}
 
       {view.phase === 'countdown' && view.countdownEndsAt !== null && (
         <CountdownOverlay
@@ -109,13 +131,21 @@ function Invite({ code, url }: { code: string; url: string }) {
   )
 }
 
-const animalName = (emoji: string) => ANIMALS.find((a) => a.emoji === emoji)?.name ?? 'Player icon'
-
-// Other players' rows have no controls (Scenario 12). Ticket 06 makes the player's own row open
-// the identity sheet.
-function PlayerRow({ player, isYou }: { player: PlayerView; isYou: boolean }) {
-  return (
-    <li className={player.connected ? 'player-row' : 'player-row is-disconnected'}>
+// Other players' rows have no controls (ticket 05, Scenario 12). The player's own row opens the
+// identity sheet, except while they are playing in a round (ticket 06, Scenarios 10 and 19).
+function PlayerRow({
+  player,
+  isYou,
+  onEdit,
+  editRef,
+}: {
+  player: PlayerView
+  isYou: boolean
+  onEdit: (() => void) | undefined
+  editRef: React.RefObject<HTMLButtonElement | null> | undefined
+}) {
+  const identity = (
+    <>
       <span className="player-icon" role="img" aria-label={animalName(player.icon)}>
         {player.icon}
       </span>
@@ -123,6 +153,25 @@ function PlayerRow({ player, isYou }: { player: PlayerView; isYou: boolean }) {
         {player.handle}
         {isYou && ' (you)'}
       </span>
+    </>
+  )
+  return (
+    <li className={player.connected ? 'player-row' : 'player-row is-disconnected'}>
+      {onEdit ? (
+        <button
+          ref={editRef}
+          className="player-identity is-editable"
+          onClick={onEdit}
+          aria-label={`Edit your identity, ${player.handle}`}
+        >
+          {identity}
+          <span className="edit-hint type-kicker" aria-hidden="true">
+            Edit
+          </span>
+        </button>
+      ) : (
+        <span className="player-identity">{identity}</span>
+      )}
       {player.isOwner && <span className="owner-tag type-kicker">Owner</span>}
       {!player.connected && <span className="type-body hint">Disconnected</span>}
       <span className="type-score" aria-label={`Score ${player.score}`}>

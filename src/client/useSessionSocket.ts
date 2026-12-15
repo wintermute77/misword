@@ -14,6 +14,13 @@ import { applySnapshot } from './snapshot.ts'
 // UI spec §3's Connection states, plus 'rejected' when the server refuses the credential.
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'rejected'
 
+// How long to wait for the reply to a request before treating it as failed (ticket 06).
+export const REQUEST_TIMEOUT_MS = 5000
+
+// The reply to an intent sent with request(): accepted, the server's refusal reason, or
+// 'network' when there was no connection or no reply in time.
+export type RequestResult = { ok: true } | { ok: false; reason: string }
+
 const HEARTBEAT_INTERVAL_MS = 25_000
 // If nothing arrives this long after a ping, treat the socket as dead (common after a phone sleeps).
 const HEARTBEAT_TIMEOUT_MS = 10_000
@@ -32,6 +39,7 @@ export function useSessionSocket(sessionId: string, credential: string) {
   // Server clock minus this device's clock, from the latest snapshot, for showing deadlines.
   const [clockOffset, setClockOffset] = useState(0)
   const live = useRef<WebSocket | null>(null)
+  const pending = useRef(new Map<string, (result: RequestResult) => void>())
 
   useEffect(() => {
     let socket: WebSocket | null = null
@@ -82,12 +90,21 @@ export function useSessionSocket(sessionId: string, credential: string) {
         } catch {
           return
         }
-        // A refused intent needs no handling: the server follows it with a fresh snapshot.
-        if (!parsed.success || parsed.data.type !== 'snapshot') return
+        if (!parsed.success) return
+        const message = parsed.data
+        if (message.type === 'accepted' || message.type === 'rejected') {
+          // Replies to request(). A refusal without a requestId needs no handling: the server
+          // follows it with a fresh snapshot.
+          const settle = message.requestId ? pending.current.get(message.requestId) : undefined
+          settle?.(
+            message.type === 'accepted' ? { ok: true } : { ok: false, reason: message.reason },
+          )
+          return
+        }
         // The first snapshot confirms the credential was accepted.
         attempt = 0
         setStatus('connected')
-        const { view: incoming, serverTime } = parsed.data
+        const { view: incoming, serverTime } = message
         setClockOffset(serverTime - Date.now())
         setView((current) => applySnapshot(current, incoming))
       })
@@ -120,5 +137,21 @@ export function useSessionSocket(sessionId: string, credential: string) {
     return true
   }, [])
 
-  return { view, status, send, clockOffset }
+  // Sends an intent that carries a requestId, and resolves with the server's reply.
+  const request = useCallback(
+    (message: Extract<ClientMessage, { requestId: string }>) =>
+      new Promise<RequestResult>((resolve) => {
+        const timer = setTimeout(() => settle({ ok: false, reason: 'network' }), REQUEST_TIMEOUT_MS)
+        function settle(result: RequestResult) {
+          clearTimeout(timer)
+          pending.current.delete(message.requestId)
+          resolve(result)
+        }
+        pending.current.set(message.requestId, settle)
+        if (!send(message)) settle({ ok: false, reason: 'network' })
+      }),
+    [send],
+  )
+
+  return { view, status, send, request, clockOffset }
 }
