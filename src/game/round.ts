@@ -1,0 +1,45 @@
+import type { ItemSet } from './items.ts'
+
+// One round's content. It lives only on the server: projections must never send it before the
+// phase allows (target item to insiders only, from the clue phase onwards).
+export interface Round {
+  number: number
+  // Player IDs fixed when the round starts, in join order.
+  participants: string[]
+  itemSetId: string
+  // In the order every player sees them (ticket 08, Scenarios 9 and 10).
+  items: string[]
+  targetIndex: number
+  // Player IDs in speaking order.
+  speakingOrder: string[]
+}
+
+// Fisher–Yates shuffle with the given random source.
+export function shuffle<T>(list: readonly T[], random: () => number): T[] {
+  const result = [...list]
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1)) % (i + 1)
+    ;[result[i], result[j]] = [result[j]!, result[i]!]
+  }
+  return result
+}
+
+// Sets up a round's content. The target and the speaking order take separate random draws, so
+// the speaking order is independent of the target (Scenario 4); the guesser gets its own draw
+// in ticket 09.
+export function setUpRound(input: {
+  number: number
+  participants: readonly string[]
+  itemSet: ItemSet
+  random: { target: () => number; order: () => number }
+}): Round {
+  const count = input.itemSet.items.length
+  return {
+    number: input.number,
+    participants: [...input.participants],
+    itemSetId: input.itemSet.id,
+    items: [...input.itemSet.items],
+    targetIndex: Math.floor(input.random.target() * count) % count,
+    speakingOrder: shuffle(input.participants, input.random.order),
+  }
+}
