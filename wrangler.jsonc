@@ -17,6 +17,9 @@
     "bindings": [{ "name": "SESSION", "class_name": "Session" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session"] }],
+  // Give each branch preview a workers.dev URL. This is a Worker-level setting, so it only takes
+  // effect after a production deploy (a push to main), not from a preview build.
+  "preview_urls": true,
   // Worker Previews (branch builds, ADR 8) need their own bindings, or the preview fails with error 1101.
   "previews": {
     "durable_objects": {
