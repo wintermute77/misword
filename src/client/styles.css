@@ -260,6 +260,75 @@ body {
   padding: 2px var(--space-2);
 }
 
+/* Lobby (WF-03A, WF-03B) */
+.lobby {
+  padding-bottom: 0;
+}
+.invite-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.invite [role='status']:empty {
+  display: none;
+}
+.players-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: var(--space-2);
+}
+.players-header .type-heading {
+  margin: 0;
+}
+.players-header .type-kicker {
+  color: var(--color-ink-secondary);
+  padding-right: var(--space-4);
+}
+.player-row.is-disconnected .player-icon,
+.player-row.is-disconnected .player-handle {
+  opacity: 0.55;
+}
+/* Sticky footer: Start game for the owner, the waiting message for everyone else. */
+.lobby-footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0 calc(var(--space-4) + env(safe-area-inset-bottom));
+  background: var(--color-paper-canvas);
+  border-top: 1px solid var(--color-border-hairline);
+}
+.lobby-footer p {
+  margin: 0;
+}
+
+/* Countdown (minimal WF-05), over the lobby */
+.type-countdown {
+  font: 700 72px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  min-height: 72px;
+}
+.countdown-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(34 29 26 / 0.45);
+}
+.countdown-stage {
+  min-width: 220px;
+  padding: var(--space-6) var(--space-8);
+  text-align: center;
+  background: var(--color-paper-sunken);
+  border-radius: var(--radius-lg);
+}
+.countdown-stage p {
+  margin: 0 0 var(--space-2);
+}
+
 /* Join form (WF-02): one real input, shown as four fixed 52px cells.
    The input covers the cells but its text and caret are transparent; the digits are drawn in
    a grid of spans, so nothing the input does (such as scrolling its text when full) can move

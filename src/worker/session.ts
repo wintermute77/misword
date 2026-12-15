@@ -6,6 +6,7 @@ import {
   connect,
   createSession,
   disconnect,
+  startRound,
   type SessionState,
 } from '../game/session.ts'
 import {
@@ -117,7 +118,38 @@ export class Session extends DurableObject<Env> {
       ws.close(1008, 'Invalid message')
       return
     }
-    if (parsed.type === 'hello') await this.hello(ws, parsed.credential)
+    if (parsed.type === 'hello') {
+      await this.hello(ws, parsed.credential)
+      return
+    }
+    // Every other message is an intent, and needs a socket that has said hello.
+    const { playerId } = ws.deserializeAttachment() as SocketAttachment
+    const current = await this.load()
+    if (!playerId || !current) {
+      ws.close(CLOSE_INVALID_CREDENTIAL, 'Say hello first')
+      return
+    }
+    if (parsed.type === 'startRound') {
+      const result = startRound(
+        current,
+        { playerId, expectedRevision: parsed.expectedRevision },
+        Date.now(),
+      )
+      if (result.ok) await this.update(result.state)
+      else this.reject(ws, current, playerId, parsed.type, result.reason)
+    }
+  }
+
+  // Tells one player that an intent was refused, then resends their current view.
+  private reject(
+    ws: WebSocket,
+    state: SessionState,
+    playerId: string,
+    intent: string,
+    reason: string,
+  ): void {
+    this.send(ws, { type: 'rejected', intent, reason })
+    this.send(ws, this.snapshotFor(state, playerId))
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -201,20 +233,26 @@ export class Session extends DurableObject<Env> {
       const attachment = ws.deserializeAttachment() as SocketAttachment | null
       if (!attachment?.playerId) continue
       if (!state.connections.some((c) => c.connectionId === attachment.connectionId)) continue
-      const message: ServerMessage = {
-        type: 'snapshot',
-        view: projectFor(state, attachment.playerId),
-      }
-      try {
-        ws.send(JSON.stringify(message))
-      } catch {
-        // The socket is closing; its close handler will update the state.
-      }
+      this.send(ws, this.snapshotFor(state, attachment.playerId))
     }
   }
 
-  private load(): Promise<SessionState | undefined> {
-    return this.ctx.storage.get<SessionState>(STATE_KEY)
+  private snapshotFor(state: SessionState, playerId: string): ServerMessage {
+    return { type: 'snapshot', view: projectFor(state, playerId), serverTime: Date.now() }
+  }
+
+  private send(ws: WebSocket, message: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(message))
+    } catch {
+      // The socket is closing; its close handler will update the state.
+    }
+  }
+
+  private async load(): Promise<SessionState | undefined> {
+    // Sessions saved before ticket 05 have no round fields.
+    const stored = await this.ctx.storage.get<Partial<SessionState>>(STATE_KEY)
+    return stored && ({ roundNumber: 0, countdownEndsAt: null, ...stored } as SessionState)
   }
 
   private async getMap(key: string): Promise<Record<string, string>> {

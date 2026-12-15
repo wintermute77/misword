@@ -53,11 +53,14 @@ export async function connectAs(sessionId: string, credential: string) {
   open.push(ws)
 
   const views: SessionView[] = []
+  const rejections: Array<{ intent: string; reason: string }> = []
   let closeCode: number | null = null
   const waiters: Array<() => void> = []
   const wake = () => waiters.splice(0).forEach((w) => w())
   ws.addEventListener('message', (event) => {
-    views.push(ServerMessage.parse(JSON.parse(event.data as string)).view)
+    const message = ServerMessage.parse(JSON.parse(event.data as string))
+    if (message.type === 'snapshot') views.push(message.view)
+    else rejections.push({ intent: message.intent, reason: message.reason })
     wake()
   })
   ws.addEventListener('close', (event) => {
@@ -83,6 +86,10 @@ export async function connectAs(sessionId: string, credential: string) {
   return {
     ws,
     views,
+    rejections,
+    send: (message: unknown) => ws.send(JSON.stringify(message)),
+    nextRejection: (after: number) =>
+      waitFor(() => rejections[after], `rejection number ${after + 1}`),
     nextViewAfter: (revision: number) =>
       waitFor(() => views.find((v) => v.revision > revision), `a view after ${revision}`),
     closed: () => waitFor(() => closeCode ?? undefined, 'the socket to close'),

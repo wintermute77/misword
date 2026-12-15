@@ -4,9 +4,15 @@ import type { Membership, SessionPhase } from '../shared/protocol.ts'
 // Credentials are deliberately not part of this state, so no projection can include them.
 
 export const MAX_PLAYERS = 12
+// The fewest connected players who can start a round (ticket 05).
+export const MIN_PLAYERS = 3
+// How long the countdown before each round lasts. The server holds the deadline (UI spec §5).
+export const COUNTDOWN_MS = 3000
 
 // A player who joins in these phases waits for the next round (ticket 04, Scenario 6).
 const ROUND_PHASES: readonly SessionPhase[] = ['countdown', 'clues', 'voting']
+// A round can be started from these phases.
+const STARTABLE_PHASES: readonly SessionPhase[] = ['lobby', 'interRound']
 
 export interface Player {
   id: string
@@ -32,6 +38,10 @@ export interface SessionState {
   players: Player[]
   // Open sockets. A player can have several, for example two browser tabs.
   connections: Connection[]
+  // 0 until the first round starts.
+  roundNumber: number
+  // When the countdown ends, in server time (ms since the epoch). Null outside the countdown.
+  countdownEndsAt: number | null
 }
 
 export interface NewPlayer {
@@ -54,6 +64,8 @@ export function createSession(input: {
     ownerId: input.owner.id,
     players: [{ ...input.owner, score: 0, joinedAt: input.now, membership: 'active' }],
     connections: [],
+    roundNumber: 0,
+    countdownEndsAt: null,
   }
 }
 
@@ -96,3 +108,43 @@ export function disconnect(state: SessionState, connectionId: string): SessionSt
 
 export const isConnected = (state: SessionState, playerId: string) =>
   state.connections.some((c) => c.playerId === playerId)
+
+// Whether a player counts towards starting a round: connected, whether active or waiting, and
+// not departed (ticket 05, Scenarios 4 and 5). The client uses this too, on its own view of the
+// players, to enable Start game.
+export const countsTowardsStart = (player: { membership: Membership; connected: boolean }) =>
+  player.connected && player.membership !== 'departed'
+
+export const eligiblePlayers = (state: SessionState) =>
+  state.players.filter((p) =>
+    countsTowardsStart({ membership: p.membership, connected: isConnected(state, p.id) }),
+  )
+
+export type StartRefusal = 'stale' | 'wrong-phase' | 'not-owner' | 'not-enough-players'
+export type StartResult = { ok: true; state: SessionState } | { ok: false; reason: StartRefusal }
+
+// The session owner starts a round (ticket 05). The request names the revision it was based on,
+// so a repeated tap is refused as stale and only one round starts. Ticket 10 adds the roster
+// freeze and the move to clues when the countdown ends.
+export function startRound(
+  state: SessionState,
+  request: { playerId: string; expectedRevision: number },
+  now: number,
+): StartResult {
+  if (request.expectedRevision !== state.revision) return { ok: false, reason: 'stale' }
+  if (!STARTABLE_PHASES.includes(state.phase)) return { ok: false, reason: 'wrong-phase' }
+  if (request.playerId !== state.ownerId) return { ok: false, reason: 'not-owner' }
+  if (eligiblePlayers(state).length < MIN_PLAYERS) {
+    return { ok: false, reason: 'not-enough-players' }
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      phase: 'countdown',
+      revision: state.revision + 1,
+      roundNumber: state.roundNumber + 1,
+      countdownEndsAt: now + COUNTDOWN_MS,
+    },
+  }
+}

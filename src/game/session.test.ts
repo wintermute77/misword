@@ -3,8 +3,11 @@ import { SessionView } from '../shared/protocol.ts'
 import { ADJECTIVES, ANIMALS, MAX_HANDLE_LENGTH, generateIdentity } from './identity.ts'
 import { projectFor } from './projection.ts'
 import {
+  COUNTDOWN_MS,
   MAX_PLAYERS,
   addPlayer,
+  eligiblePlayers,
+  startRound,
   connect,
   createSession,
   disconnect,
@@ -140,11 +143,102 @@ describe('projectFor', () => {
         connected: true,
       },
     ])
+    expect(view.roundNumber).toBe(0)
+    expect(view.countdownEndsAt).toBeNull()
+  })
+
+  // Ticket 05, Scenario 1.
+  it('lists active and waiting players, but not departed ones', () => {
+    const mixed: SessionState = {
+      ...state,
+      players: [
+        ...state.players,
+        {
+          id: 'p2',
+          handle: 'Waiting Wolf',
+          icon: '🐺',
+          score: 0,
+          joinedAt: 2,
+          membership: 'waiting',
+        },
+        {
+          id: 'p3',
+          handle: 'Gone Goose',
+          icon: '🪿',
+          score: 4,
+          joinedAt: 3,
+          membership: 'departed',
+        },
+      ],
+    }
+    expect(projectFor(mixed, 'p1').players.map((p) => p.id)).toEqual(['p1', 'p2'])
   })
 
   it('contains nothing beyond the declared view type', () => {
     // Parsing strips unknown keys, so equality proves there are none.
     const view = projectFor(state, 'p1')
     expect(view).toEqual(SessionView.parse(view))
+  })
+})
+
+describe('starting a round (ticket 05)', () => {
+  // Owner p1 plus players p2..pN, each with one open connection.
+  function lobbyWith(
+    count: number,
+    membership: SessionState['players'][number]['membership'] = 'active',
+  ) {
+    let state = connect(fresh(), { connectionId: 'c1', playerId: 'p1' })
+    for (let n = 2; n <= count; n++) {
+      const added = addPlayer(state, { id: `p${n}`, handle: `Player ${n}`, icon: '🦊' }, n)
+      if (!added.ok) throw new Error(added.reason)
+      state = connect(added.state, { connectionId: `c${n}`, playerId: `p${n}` })
+    }
+    return {
+      ...state,
+      players: state.players.map((p) => (p.id === 'p1' ? p : { ...p, membership })),
+    }
+  }
+  const start = (state: SessionState, playerId = 'p1', expectedRevision = state.revision) =>
+    startRound(state, { playerId, expectedRevision }, 10_000)
+
+  // Scenarios 4 and 5.
+  it('counts connected active and waiting players, but not disconnected or departed ones', () => {
+    expect(eligiblePlayers(lobbyWith(3, 'waiting'))).toHaveLength(3)
+    expect(eligiblePlayers(disconnect(lobbyWith(3), 'c3'))).toHaveLength(2)
+    expect(eligiblePlayers(lobbyWith(3, 'departed'))).toHaveLength(1)
+  })
+
+  it('moves to the countdown with a server deadline, and bumps the round and revision', () => {
+    const state = lobbyWith(3)
+    const result = start(state)
+    if (!result.ok) throw new Error(result.reason)
+    expect(result.state).toMatchObject({
+      phase: 'countdown',
+      roundNumber: 1,
+      countdownEndsAt: 10_000 + COUNTDOWN_MS,
+      revision: state.revision + 1,
+    })
+  })
+
+  // Scenario 2.
+  it('refuses to start with fewer than three connected players', () => {
+    expect(start(lobbyWith(2))).toEqual({ ok: false, reason: 'not-enough-players' })
+    expect(start(disconnect(lobbyWith(3), 'c2'))).toEqual({
+      ok: false,
+      reason: 'not-enough-players',
+    })
+  })
+
+  // Scenario 3.
+  it('refuses a start from a player who is not the session owner', () => {
+    expect(start(lobbyWith(3), 'p2')).toEqual({ ok: false, reason: 'not-owner' })
+  })
+
+  it('refuses a repeated start, so a double tap starts one round', () => {
+    const state = lobbyWith(3)
+    const first = start(state)
+    if (!first.ok) throw new Error(first.reason)
+    expect(start(first.state, 'p1', state.revision)).toEqual({ ok: false, reason: 'stale' })
+    expect(start(first.state)).toEqual({ ok: false, reason: 'wrong-phase' })
   })
 })
