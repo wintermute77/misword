@@ -6,7 +6,7 @@ Phase: 5 Refinement
 | # | Folder | Type | Epic | Approved scope | Status | Jira |
 |---|---|---|---|---|---|---|
 | 01 | 01-session-joining-and-lobby | Epic |  | Joining and lobby (working name): groups tickets 02–06 | in refinement | |
-| 02 | 02-host-the-application-on-cloudflare-workers-with-live-updates | User Story | 01 | Hosting and real-time connection: deploy the application on Cloudflare Workers; WebSocket connection that the live features depend on | in refinement | |
+| 02 | 02-host-the-application-on-cloudflare-workers-with-live-updates | User Story | 01 | Hosting and real-time connection: deploy the application on Cloudflare Workers; WebSocket connection that the live features depend on | in review | |
 | 03 | 03-create-a-session-from-the-landing-screen | User Story | 01 | Start a session: landing screen (WF-01); creating a session makes that player the session owner; session code, shareable URL and generated identity; repeated taps must not create duplicate sessions | in refinement | |
 | 04 | 04-join-a-session-by-session-code-or-session-url | User Story | 01 | Join a session: by four-digit code (WF-02) or invitation link; inline errors for invalid, expired or ended codes; resume instead of joining twice | in refinement | |
 | 05 | 05-show-the-session-lobby-with-players-invite-links-and-round-start | User Story | 01 | Session lobby: live player list, Copy link and Share link, session owner marker (WF-03A, WF-03B); start enabled only with at least three eligible players | in refinement | |

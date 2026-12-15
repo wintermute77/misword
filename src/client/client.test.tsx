@@ -2,7 +2,29 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { SessionView } from '../shared/protocol.ts'
 import { LiveAnnouncer } from './LiveAnnouncer.tsx'
+import { nextReconnectDelay } from './reconnect.ts'
 import { applySnapshot, phaseLabel } from './snapshot.ts'
+
+describe('nextReconnectDelay', () => {
+  it('backs off exponentially between half and all of a capped ceiling', () => {
+    const low = () => 0
+    const high = () => 1
+    expect(nextReconnectDelay(1, low)).toBe(250)
+    expect(nextReconnectDelay(1, high)).toBe(500)
+    expect(nextReconnectDelay(3, high)).toBe(2000)
+    expect(nextReconnectDelay(8, low)).toBe(5000)
+    expect(nextReconnectDelay(8, high)).toBe(10_000)
+  })
+
+  it('gives up after eight attempts, well inside the 2-minute disconnect rule', () => {
+    expect(nextReconnectDelay(9)).toBeNull()
+    let worstCaseTotal = 0
+    for (let attempt = 1; attempt <= 8; attempt++) {
+      worstCaseTotal += nextReconnectDelay(attempt, () => 1) ?? 0
+    }
+    expect(worstCaseTotal).toBeLessThan(120_000)
+  })
+})
 
 const view = (revision: number, sessionId = 's1'): SessionView => ({
   sessionId,
