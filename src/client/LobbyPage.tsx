@@ -112,11 +112,17 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
   if (me && (me.membership === 'waiting' || (roundInProgress && !view.inRound))) {
     return <WaitingScreen view={view} me={me} saveIdentity={saveIdentity} />
   }
-  if (view.result) {
+  if (view.result && view.leaderboard) {
     return (
       <>
         <LiveAnnouncer message={`Round ${view.result.number} results are available`} />
-        <RevealScreen view={view} result={view.result} send={send} />
+        <RevealScreen
+          key={view.result.number}
+          view={view}
+          result={view.result}
+          leaderboard={view.leaderboard}
+          send={send}
+        />
       </>
     )
   }

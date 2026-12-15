@@ -385,3 +385,18 @@ export function closeVoting(state: SessionState): SessionState {
         votes: score.votes,
       })
 }
+
+export type ReturnRefusal = 'stale' | 'wrong-phase' | 'not-owner'
+
+// The session owner takes everyone back to the session lobby between rounds (ticket 14).
+// Totals, the selection history and the used item sets are kept.
+export function returnToLobby(
+  state: SessionState,
+  playerId: string,
+  request: { expectedRevision: number },
+): { ok: true; state: SessionState } | { ok: false; reason: ReturnRefusal } {
+  if (request.expectedRevision !== state.revision) return { ok: false, reason: 'stale' }
+  if (playerId !== state.ownerId) return { ok: false, reason: 'not-owner' }
+  if (state.phase !== 'interRound') return { ok: false, reason: 'wrong-phase' }
+  return { ok: true, state: { ...state, phase: 'lobby', revision: state.revision + 1 } }
+}

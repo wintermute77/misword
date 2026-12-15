@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PlayerView, ResultView, SessionView } from '../shared/protocol.ts'
+import type { LeaderboardEntry, PlayerView, ResultView, SessionView } from '../shared/protocol.ts'
 import { RevealScreen } from './RevealScreen.tsx'
 import { VOIDED_TEXT } from './reveal-text.ts'
 
@@ -46,7 +46,15 @@ const VOIDED: ResultView = {
   rows: [1, 2, 3, 4].map((n) => ({ playerId: `p${n}`, votedFor: null, points: 0 })),
 }
 
-function show(result: ResultView, you = 'p1') {
+// Totals 8, 8, 7 and a departed player on 3. p2 is "Puzzled Panda".
+const BOARD: LeaderboardEntry[] = [
+  { playerId: 'p2', handle: 'Puzzled Panda', rank: 1, roundChange: 2, total: 8, departed: false },
+  { playerId: 'p1', handle: 'Grumpy Tiger', rank: 1, roundChange: 2, total: 8, departed: false },
+  { playerId: 'p3', handle: 'Jaunty Fox', rank: 3, roundChange: 0, total: 7, departed: false },
+  { playerId: 'p4', handle: 'Noble Owl', rank: 4, roundChange: -2, total: 3, departed: true },
+]
+
+function show(result: ResultView, you = 'p1', players = [1, 2, 3, 4].map(player)) {
   const view: SessionView = {
     sessionId: 's1',
     code: '0042',
@@ -57,11 +65,12 @@ function show(result: ResultView, you = 'p1') {
     inRound: true,
     round: null,
     result,
+    leaderboard: BOARD,
     countdownEndsAt: null,
-    players: [1, 2, 3, 4].map(player),
+    players,
   }
   const send = vi.fn(() => true)
-  render(<RevealScreen view={view} result={result} send={send} />)
+  render(<RevealScreen view={view} result={result} leaderboard={BOARD} send={send} />)
   return { send }
 }
 const rowOf = (handle: string) =>
@@ -75,7 +84,7 @@ describe('scored round', () => {
   // Scenarios 17, 18 and 23.
   it('shows the target among the five items, the guesser and their guess', () => {
     show(SCORED)
-    expect(screen.getByText('Round 4 / Results')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Round 4 results' })).toBeTruthy()
     const list = screen.getByRole('heading', { name: 'The target was' }).parentElement!
     const items = within(list).getAllByRole('listitem')
     expect(items.map((i) => i.querySelector('.choice-label')!.textContent)).toEqual(ITEMS)
@@ -126,6 +135,76 @@ describe('footer', () => {
     cleanup()
     show(SCORED, 'p2')
     expect(screen.queryByRole('button', { name: 'Next round' })).toBeNull()
-    expect(screen.getByText('Waiting for the next round')).toBeTruthy()
+    expect(screen.getByText('Waiting for Grumpy Tiger...')).toBeTruthy()
+  })
+})
+
+describe('leaderboard (ticket 14)', () => {
+  const openBoard = () => fireEvent.click(screen.getByRole('button', { name: 'View leaderboard' }))
+
+  // Scenarios 11–15.
+  it('opens on the results and switches to the leaderboard and back', () => {
+    show(SCORED)
+    expect(screen.getByText('Noble Owl was the guesser')).toBeTruthy()
+    openBoard()
+    expect(screen.getByRole('heading', { level: 1, name: 'After round 4' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Leaderboard' })).toBeTruthy()
+    expect(screen.queryByText('Noble Owl was the guesser')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'View round results' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Round 4 results' })).toBeTruthy()
+  })
+
+  // Scenarios 16–20.
+  it('shows rank, handle, signed round change and total, with ties and departed players', () => {
+    show(SCORED)
+    openBoard()
+    const rows = screen
+      .getAllByRole('listitem')
+      .map((row) => [...row.children].map((c) => c.textContent))
+    expect(rows).toEqual([
+      ['1.', 'Puzzled Panda', '+2', '8'],
+      ['1.', 'Grumpy Tiger (you)', '+2', '8'],
+      ['3.', 'Jaunty Fox', '0', '7'],
+      ['4.', 'Noble Owl (left)', '\u22122', '3'],
+    ])
+    // The change and the total are told apart for screen readers too.
+    expect(screen.getAllByLabelText('Total 8')).toHaveLength(2)
+    expect(screen.getAllByLabelText('Round +2')).toHaveLength(2)
+  })
+
+  // Scenarios 21 and 22.
+  it('keeps Next round on the leaderboard, disabled with fewer than three connected players', () => {
+    show(SCORED, 'p1', [
+      player(1),
+      player(2),
+      { ...player(3), connected: false },
+      { ...player(4), connected: false },
+    ])
+    openBoard()
+    expect(screen.getByRole('button', { name: 'Next round' })).toHaveProperty('disabled', true)
+    expect(screen.getByText('At least three players are needed to start.')).toBeTruthy()
+  })
+
+  // Scenarios 25–27: the menu, by keyboard, with no confirmation.
+  it('gives the session owner Back to lobby in the menu, with no confirmation', () => {
+    const { send } = show(SCORED)
+    const more = screen.getByRole('button', { name: 'More' })
+    fireEvent.click(more)
+    const item = screen.getByRole('menuitem', { name: 'Back to lobby' })
+    expect(document.activeElement).toBe(item)
+    fireEvent.keyDown(item, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(more)
+
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to lobby' }))
+    expect(send).toHaveBeenCalledWith({ type: 'returnToLobby', expectedRevision: 20 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('gives other players no menu', () => {
+    show(SCORED, 'p2')
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
   })
 })

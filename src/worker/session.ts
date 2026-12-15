@@ -10,6 +10,7 @@ import {
   confirmChoice,
   disconnect,
   endClues,
+  returnToLobby,
   endCountdown,
   nextDeadline,
   startRound,
@@ -187,6 +188,12 @@ export class Session extends DurableObject<Env> {
       }
       // The snapshot goes first, so the choice shows as locked when the reply arrives.
       this.send(ws, { type: 'accepted', requestId })
+      return
+    }
+    if (parsed.type === 'returnToLobby') {
+      const result = returnToLobby(current, playerId, parsed)
+      if (result.ok) await this.update(result.state)
+      else this.reject(ws, current, playerId, parsed.type, result.reason)
       return
     }
     if (parsed.type === 'endClues') {

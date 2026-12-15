@@ -1,5 +1,6 @@
 import type { SessionView } from '../shared/protocol.ts'
 import type { ResultView, RoundView } from '../shared/protocol.ts'
+import { leaderboardFor } from './leaderboard.ts'
 import { scoreRound } from './scoring.ts'
 import { isConnected, isParticipant, type SessionState } from './session.ts'
 
@@ -17,6 +18,7 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
     inRound: isParticipant(state, viewerId),
     round: roundFor(state, viewerId),
     result: resultFor(state),
+    leaderboard: state.phase === 'interRound' ? leaderboardFor(state) : null,
     countdownEndsAt: state.countdownEndsAt,
     // Departed players leave the lobby list (ticket 05, Scenario 1). They stay in the state for
     // the leaderboard and history.

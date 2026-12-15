@@ -166,4 +166,26 @@ describe('confirming (ticket 12)', () => {
       state!.round!.participants.slice().sort(),
     )
   })
+
+  // Ticket 14, Scenarios 8, 9 and 26.
+  it('takes everyone back to the lobby from the session owner only, keeping totals', async () => {
+    const { sockets, guesser, insiders, idOf } = await inVoting()
+    const [a, b] = insiders as [Socket, Socket]
+    await confirm(guesser, { index: 0 })
+    await confirm(a, { playerId: idOf(guesser) })
+    await confirm(b, { playerId: idOf(guesser) })
+    const between = await latest(sockets[0]!, (v) => v.phase === 'interRound')
+    expect(between.leaderboard).toHaveLength(3)
+
+    const other = sockets[1]!
+    other.send({ type: 'returnToLobby', expectedRevision: between.revision })
+    expect(await other.nextRejection(0)).toEqual({ intent: 'returnToLobby', reason: 'not-owner' })
+
+    sockets[0]!.send({ type: 'returnToLobby', expectedRevision: between.revision })
+    const lobbies = await Promise.all(sockets.map((s) => latest(s, (v) => v.phase === 'lobby')))
+    for (const lobby of lobbies) {
+      expect(lobby.players.map((p) => p.score)).toEqual(between.players.map((p) => p.score))
+      expect(lobby.leaderboard).toBeNull()
+    }
+  })
 })

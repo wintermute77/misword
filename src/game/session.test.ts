@@ -8,6 +8,7 @@ import {
   MAX_PLAYERS,
   addPlayer,
   eligiblePlayers,
+  returnToLobby,
   chooseItem,
   chooseSuspect,
   closeVoting,
@@ -854,6 +855,64 @@ describe('clue phase choices (ticket 11)', () => {
         })
         expect(result.rows.every((r) => r.points === 0 && r.votedFor === null)).toBe(true)
       }
+    })
+  })
+
+  // Ticket 14.
+  describe('Back to lobby', () => {
+    function between() {
+      const { state, guesser, insiders } = inClues()
+      let next = ok(endClues(state, 'p1', { round: 1 }))
+      next = ok(confirmChoice(next, guesser, { round: 1, index: 0 }))
+      for (const id of insiders) next = ok(confirmChoice(next, id, { round: 1, playerId: guesser }))
+      return next
+    }
+
+    // Scenario 8.
+    it('returns to the lobby keeping totals and selection history', () => {
+      const state = between()
+      const lobby = ok(returnToLobby(state, 'p1', { expectedRevision: state.revision }))
+      expect(lobby.phase).toBe('lobby')
+      expect(lobby.revision).toBe(state.revision + 1)
+      expect(lobby.players).toEqual(state.players)
+      expect(lobby.boostedPlayerIds).toEqual(state.boostedPlayerIds)
+      expect(lobby.usedItemSetIds).toEqual(state.usedItemSetIds)
+      expect(projectFor(lobby, 'p1')).toMatchObject({ result: null, leaderboard: null })
+    })
+
+    // Scenarios 9 and 10, and a repeated tap.
+    it('refuses other players, a round in progress, and a stale request', () => {
+      const state = between()
+      const notOwner = state.players.find((p) => p.id !== 'p1')!.id
+      expect(returnToLobby(state, notOwner, { expectedRevision: state.revision })).toEqual({
+        ok: false,
+        reason: 'not-owner',
+      })
+      const { state: clues } = inClues()
+      expect(returnToLobby(clues, 'p1', { expectedRevision: clues.revision })).toEqual({
+        ok: false,
+        reason: 'wrong-phase',
+      })
+      expect(returnToLobby(state, 'p1', { expectedRevision: state.revision - 1 })).toEqual({
+        ok: false,
+        reason: 'stale',
+      })
+    })
+
+    // Scenario 7.
+    it('refuses Next round from anyone but the session owner', () => {
+      const state = between()
+      const notOwner = state.players.find((p) => p.id !== 'p1')!.id
+      const result = startRound(
+        state,
+        { playerId: notOwner, expectedRevision: state.revision },
+        0,
+        {
+          bank: BANK,
+          random: seeded(1),
+        },
+      )
+      expect(result).toEqual({ ok: false, reason: 'not-owner' })
     })
   })
 })
