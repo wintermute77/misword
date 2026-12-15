@@ -47,6 +47,15 @@ player, session owner (not host or admin), guesser (not imposter or spy), inside
 | `npm run format` | Prettier on the code. Markdown and documents are excluded. |
 | `npm run types` | Regenerate `worker-configuration.d.ts` (gitignored) after changing `wrangler.jsonc` |
 
+Production logs: a read-only API token (Workers Metadata Read-Only, scoped to the `misword` Worker) is in the macOS Keychain. Run it outside the sandbox:
+
+```
+CLOUDFLARE_API_TOKEN=$(security find-generic-password -s misword-cloudflare-logs -w) \
+CLOUDFLARE_ACCOUNT_ID=1a12898d4649c9001b3e423769c71a8a npx wrangler tail misword --format json
+```
+
+This tails production only. `wrangler tail` can't reach branch previews, and it shows only live logs, not past ones.
+
 Code layout: `src/client` (React), `src/worker` (Worker and Durable Objects), `src/game` (pure rules, no `cloudflare:*` imports), `src/shared` (protocol types and zod schemas). Tests sit next to the code as `*.test.ts(x)`.
 
 ## Development process
