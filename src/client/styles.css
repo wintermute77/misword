@@ -506,6 +506,31 @@ label.choice-hit {
   min-height: calc(50px + var(--space-3) * 2);
 }
 
+/* Round results (WF-08A, ticket 13). */
+.reveal-summary p {
+  margin: 0 0 var(--space-1);
+}
+.results-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.results-table th,
+.results-table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-1);
+  border-bottom: 1px solid var(--color-border-hairline);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.results-table thead th {
+  color: var(--color-ink-secondary);
+}
+.results-table .points {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Countdown (minimal WF-05), over the lobby */
 .type-countdown {
   font: 700 72px/1 var(--font-display);

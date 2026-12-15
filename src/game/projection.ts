@@ -1,5 +1,6 @@
 import type { SessionView } from '../shared/protocol.ts'
-import type { RoundView } from '../shared/protocol.ts'
+import type { ResultView, RoundView } from '../shared/protocol.ts'
+import { scoreRound } from './scoring.ts'
 import { isConnected, isParticipant, type SessionState } from './session.ts'
 
 // Builds the view of the session that one player is allowed to see.
@@ -15,6 +16,7 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
     roundNumber: state.roundNumber,
     inRound: isParticipant(state, viewerId),
     round: roundFor(state, viewerId),
+    result: resultFor(state),
     countdownEndsAt: state.countdownEndsAt,
     // Departed players leave the lobby list (ticket 05, Scenario 1). They stay in the state for
     // the leaderboard and history.
@@ -54,5 +56,46 @@ function roundFor(state: SessionState, viewerId: string): RoundView | null {
     // Never who.
     confirmed: round.confirmed.includes(viewerId),
     confirmedCount: round.confirmed.includes(viewerId) ? round.confirmed.length : null,
+  }
+}
+
+// The reveal (ticket 13). Once voting has closed, everyone in the session gets the same result:
+// nothing in a scored round is secret any more. A voided round keeps its secrets: no target,
+// guesser, guess or vote, for anyone (Scenarios 16 and 25).
+function resultFor(state: SessionState): ResultView | null {
+  const round = state.round
+  if (state.phase !== 'interRound' || !round) return null
+  const score = scoreRound(round)
+  // Highest points first; ties keep the speaking order.
+  const rows = round.speakingOrder
+    .map((playerId) => ({
+      playerId,
+      points: score.points[playerId] ?? 0,
+      votedFor: score.voided ? null : (score.votes[playerId] ?? null),
+    }))
+    .sort((a, b) => b.points - a.points)
+  if (score.voided) {
+    return {
+      number: round.number,
+      voided: true,
+      items: null,
+      targetIndex: null,
+      guesserId: null,
+      guess: null,
+      correctVotes: null,
+      incorrectVotes: null,
+      rows,
+    }
+  }
+  return {
+    number: round.number,
+    voided: false,
+    items: round.items,
+    targetIndex: round.targetIndex,
+    guesserId: round.guesserId,
+    guess: score.guess,
+    correctVotes: score.correctVotes,
+    incorrectVotes: score.incorrectVotes,
+    rows,
   }
 }

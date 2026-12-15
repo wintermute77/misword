@@ -44,6 +44,25 @@ export const RoundView = z.object({
 })
 export type RoundView = z.infer<typeof RoundView>
 
+// The reveal after voting closes (ticket 13). A voided round has nulls for every secret.
+export const ResultView = z.object({
+  number: z.number().int().positive(),
+  voided: z.boolean(),
+  items: z.array(z.string()).nullable(),
+  targetIndex: z.number().int().nullable(),
+  guesserId: z.string().nullable(),
+  // The guesser's confirmed item; null when they made no guess, or the round was voided.
+  guess: z.number().int().nullable(),
+  correctVotes: z.number().int().nullable(),
+  incorrectVotes: z.number().int().nullable(),
+  // Every participant, highest points first. votedFor is null for the guesser, for an insider
+  // with no valid vote, and for everyone in a voided round.
+  rows: z.array(
+    z.object({ playerId: z.string(), votedFor: z.string().nullable(), points: z.number().int() }),
+  ),
+})
+export type ResultView = z.infer<typeof ResultView>
+
 export const SessionView = z.object({
   sessionId: z.string(),
   code: SessionCode,
@@ -58,6 +77,8 @@ export const SessionView = z.object({
   inRound: z.boolean(),
   // Null unless the viewer takes part and the phase allows round information.
   round: RoundView.nullable(),
+  // The last round's result, between rounds only.
+  result: ResultView.nullable(),
   // When the countdown ends, in server time (ms since the epoch). Null outside the countdown.
   countdownEndsAt: z.number().nullable(),
   // In the order the players joined.

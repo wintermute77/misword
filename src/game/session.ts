@@ -1,7 +1,8 @@
 import type { Membership, SessionPhase } from '../shared/protocol.ts'
 import { checkIdentity, type Identity, type IdentityRefusal } from './identity.ts'
 import { chooseItemSet, markRevealed, type ItemSet } from './items.ts'
-import { chooseGuesser } from './guesser.ts'
+import { chooseGuesser, recordCompletedRound, recordVoidedRound } from './guesser.ts'
+import { scoreRound } from './scoring.ts'
 import { setUpRound, type Round } from './round.ts'
 
 // Authoritative session state. It lives only on the server; clients receive projections of it.
@@ -329,7 +330,8 @@ export type ConfirmResult =
 // A player confirms the choice named in the request (ticket 12). It is checked like a tap, then
 // recorded and locked in the same step. A repeat of the same confirmation changes nothing
 // (Scenario 7). When the last participant confirms, voting closes in this same step, so it can
-// only close once (Scenarios 9–11). Scoring and the reveal come with ticket 13.
+// only close once (Scenarios 9–11), and the round is scored in that step too, exactly once
+// (ticket 13, Scenario 14).
 export function confirmChoice(
   state: SessionState,
   playerId: string,
@@ -355,19 +357,31 @@ export function confirmChoice(
   if (!chosen.ok) return chosen
   const confirmedRound = { ...chosen.state.round!, confirmed: [...round.confirmed, playerId] }
   const allConfirmed = round.participants.every((id) => confirmedRound.confirmed.includes(id))
-  return {
-    ok: true,
-    changed: true,
-    state: {
-      ...chosen.state,
-      round: confirmedRound,
-      ...(allConfirmed && {
-        phase: 'interRound' as const,
-        // Waiting players become active at the inter-round boundary (UI spec §5).
-        players: chosen.state.players.map((p) =>
-          p.membership === 'waiting' ? { ...p, membership: 'active' as const } : p,
-        ),
-      }),
-    },
+  const next = { ...chosen.state, round: confirmedRound }
+  return { ok: true, changed: true, state: allConfirmed ? closeVoting(next) : next }
+}
+
+// Closes voting: scores the round, adds the points to the totals (which may go below zero),
+// and updates the selection history, or voids the round (ticket 13, Scenarios 12 and 13).
+// Waiting players become active at the inter-round boundary (UI spec §5). Ticket 18's early
+// close calls this too, which is how a round can end with too few valid votes.
+export function closeVoting(state: SessionState): SessionState {
+  const round = state.round!
+  const score = scoreRound(round)
+  const scored: SessionState = {
+    ...state,
+    phase: 'interRound',
+    players: state.players.map((p) => ({
+      ...p,
+      score: p.score + (score.points[p.id] ?? 0),
+      membership: p.membership === 'waiting' ? 'active' : p.membership,
+    })),
   }
+  return score.voided
+    ? recordVoidedRound(scored)
+    : recordCompletedRound(scored, {
+        guesserId: round.guesserId,
+        participants: round.participants,
+        votes: score.votes,
+      })
 }
