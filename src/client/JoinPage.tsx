@@ -69,16 +69,18 @@ export function JoinPage() {
         <label className="type-body" htmlFor="session-code">
           Enter your four-digit code
         </label>
-        <input
-          id="session-code"
-          className="code-input type-code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          value={code}
-          onChange={(e) => onChange(e.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? 'join-error' : undefined}
-        />
+        <div className="code-cells">
+          <input
+            id="session-code"
+            className="code-input type-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            onChange={(e) => onChange(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'join-error' : undefined}
+          />
+        </div>
         {error && (
           <p id="join-error" role="alert" className="type-body error">
             {error}

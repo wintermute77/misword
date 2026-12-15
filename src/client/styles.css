@@ -198,23 +198,12 @@ body {
   gap: var(--space-2);
 }
 
-/* Session code (type scale) and inputs */
+/* Session code (type scale) */
 .type-code {
   font: 600 24px/1.1 var(--font-mono);
   letter-spacing: 0.16em;
   font-variant-numeric: tabular-nums;
 }
-.code-input {
-  width: 100%;
-  min-height: 60px;
-  text-align: center;
-  background: var(--color-paper-card);
-  border: 1px solid var(--color-border-hairline);
-  border-bottom: 2px solid var(--color-ink-primary);
-  border-radius: var(--radius-sm);
-  color: var(--color-ink-primary);
-}
-
 /* Lobby */
 .invite {
   display: flex;
@@ -272,23 +261,48 @@ body {
 }
 
 /* Join form (WF-02): one input drawn as four 52px cells.
-   JetBrains Mono digits are 0.6em wide, so spacing of (52px - 0.6em) puts one digit per cell. */
+   JetBrains Mono digits are 0.6em wide, so spacing of (52px - 0.6em) puts one digit per cell.
+   Letter spacing also follows the last digit, so four digits overflow a four-cell box and the
+   input would scroll sideways. The wrapper draws the cells and clips; the input inside is a
+   cell wider than the wrapper, so it never needs to scroll. */
 .join-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
-.code-input {
+.code-cells {
   width: calc(4 * 52px + 2px);
-  padding: 0 0 0 calc((52px - 0.6em) / 2);
-  letter-spacing: calc(52px - 0.6em);
-  text-align: left;
+  overflow: hidden;
+  background-color: var(--color-paper-card);
   background-image: repeating-linear-gradient(
     to right,
     transparent 0 51px,
     var(--color-border-hairline) 51px 52px
   );
+  border: 1px solid var(--color-border-hairline);
+  border-bottom: 2px solid var(--color-ink-primary);
+  border-radius: var(--radius-sm);
 }
-.code-input[aria-invalid='true'] {
+.code-cells:focus-within {
+  outline: 2px solid var(--color-border-strong);
+  outline-offset: 2px;
+}
+.code-cells:has([aria-invalid='true']) {
   border-bottom-color: var(--color-accent-crimson);
+}
+.code-input {
+  display: block;
+  width: calc(5 * 52px);
+  min-height: 60px;
+  margin: 0;
+  padding: 0 0 0 calc((52px - 0.6em) / 2);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-primary);
+  letter-spacing: calc(52px - 0.6em);
+  text-align: left;
+}
+.code-input:focus-visible {
+  /* The wrapper shows focus. */
+  outline: none;
 }
