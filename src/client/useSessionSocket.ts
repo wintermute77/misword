@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CLOSE_INVALID_CREDENTIAL,
   PING,
@@ -29,6 +29,9 @@ function socketUrl(sessionId: string): string {
 export function useSessionSocket(sessionId: string, credential: string) {
   const [view, setView] = useState<SessionView | null>(null)
   const [status, setStatus] = useState<ConnectionStatus>('connecting')
+  // Server clock minus this device's clock, from the latest snapshot, for showing deadlines.
+  const [clockOffset, setClockOffset] = useState(0)
+  const live = useRef<WebSocket | null>(null)
 
   useEffect(() => {
     let socket: WebSocket | null = null
@@ -59,6 +62,7 @@ export function useSessionSocket(sessionId: string, credential: string) {
     function open() {
       const ws = new WebSocket(socketUrl(sessionId))
       socket = ws
+      live.current = ws
 
       ws.addEventListener('open', () => {
         const hello: ClientMessage = { type: 'hello', credential }
@@ -78,11 +82,13 @@ export function useSessionSocket(sessionId: string, credential: string) {
         } catch {
           return
         }
-        if (!parsed.success) return
+        // A refused intent needs no handling: the server follows it with a fresh snapshot.
+        if (!parsed.success || parsed.data.type !== 'snapshot') return
         // The first snapshot confirms the credential was accepted.
         attempt = 0
         setStatus('connected')
-        const incoming = parsed.data.view
+        const { view: incoming, serverTime } = parsed.data
+        setClockOffset(serverTime - Date.now())
         setView((current) => applySnapshot(current, incoming))
       })
 
@@ -106,5 +112,13 @@ export function useSessionSocket(sessionId: string, credential: string) {
     }
   }, [sessionId, credential])
 
-  return { view, status }
+  // Sends an intent. Returns false when there is no open connection to send it on.
+  const send = useCallback((message: ClientMessage) => {
+    const ws = live.current
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false
+    ws.send(JSON.stringify(message))
+    return true
+  }, [])
+
+  return { view, status, send, clockOffset }
 }

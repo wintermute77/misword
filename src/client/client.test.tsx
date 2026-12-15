@@ -14,6 +14,8 @@ const view = (revision: number, sessionId = 's1'): SessionView => ({
   phase: 'lobby',
   revision,
   you: 'p1',
+  roundNumber: 0,
+  countdownEndsAt: null,
   players: [],
 })
 
@@ -294,6 +296,8 @@ describe('Waiting player (ticket 04)', () => {
       phase: 'clues',
       revision: 3,
       you: 'p2',
+      roundNumber: 1,
+      countdownEndsAt: null,
       players: [
         {
           id: 'p1',
@@ -323,7 +327,7 @@ describe('Waiting player (ticket 04)', () => {
           this.dispatchEvent(new Event('open'))
           this.dispatchEvent(
             new MessageEvent('message', {
-              data: JSON.stringify({ type: 'snapshot', view: snapshot }),
+              data: JSON.stringify({ type: 'snapshot', view: snapshot, serverTime: Date.now() }),
             }),
           )
         })

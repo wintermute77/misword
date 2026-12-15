@@ -11,14 +11,20 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
     phase: state.phase,
     revision: state.revision,
     you: viewerId,
-    players: state.players.map((p) => ({
-      id: p.id,
-      membership: p.membership,
-      handle: p.handle,
-      icon: p.icon,
-      score: p.score,
-      isOwner: p.id === state.ownerId,
-      connected: isConnected(state, p.id),
-    })),
+    roundNumber: state.roundNumber,
+    countdownEndsAt: state.countdownEndsAt,
+    // Departed players leave the lobby list (ticket 05, Scenario 1). They stay in the state for
+    // the leaderboard and history.
+    players: state.players
+      .filter((p) => p.membership !== 'departed')
+      .map((p) => ({
+        id: p.id,
+        membership: p.membership,
+        handle: p.handle,
+        icon: p.icon,
+        score: p.score,
+        isOwner: p.id === state.ownerId,
+        connected: isConnected(state, p.id),
+      })),
   }
 }

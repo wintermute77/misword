@@ -9,7 +9,8 @@ export type SessionPhase = z.infer<typeof SessionPhase>
 export const SessionCode = z.string().regex(/^\d{4}$/)
 
 // Waiting players joined during a round and take part from the next one (ticket 04, Scenario 6).
-export const Membership = z.enum(['active', 'waiting'])
+// Departed players left the session; they keep their scores for the leaderboard (ticket 19).
+export const Membership = z.enum(['active', 'waiting', 'departed'])
 export type Membership = z.infer<typeof Membership>
 
 export const PlayerView = z.object({
@@ -31,19 +32,31 @@ export const SessionView = z.object({
   revision: z.number().int().nonnegative(),
   // The viewer's own player ID.
   you: z.string(),
+  // 0 until the first round starts.
+  roundNumber: z.number().int().nonnegative(),
+  // When the countdown ends, in server time (ms since the epoch). Null outside the countdown.
+  countdownEndsAt: z.number().nullable(),
   // In the order the players joined.
   players: z.array(PlayerView),
 })
 export type SessionView = z.infer<typeof SessionView>
 
 export const ServerMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('snapshot'), view: SessionView }),
+  // serverTime lets the client correct for its own clock when showing server deadlines.
+  z.object({ type: z.literal('snapshot'), view: SessionView, serverTime: z.number() }),
+  // An intent the server refused. A fresh snapshot follows, so clients need not show anything.
+  z.object({ type: z.literal('rejected'), intent: z.string(), reason: z.string() }),
 ])
 export type ServerMessage = z.infer<typeof ServerMessage>
 
 // The first message on every socket proves which player it belongs to (ADR 9).
 export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), credential: z.string().min(1).max(200) }),
+  // Intents carry the revision they were based on, so stale and repeated requests are refused.
+  z.object({
+    type: z.literal('startRound'),
+    expectedRevision: z.number().int().nonnegative(),
+  }),
 ])
 export type ClientMessage = z.infer<typeof ClientMessage>
 
