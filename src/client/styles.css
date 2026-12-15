@@ -572,10 +572,12 @@ label.choice-hit {
   color: var(--color-ink-secondary);
   font-variant-numeric: tabular-nums;
 }
-.leaderboard-total {
-  min-width: 2ch;
+.leaderboard-row .leaderboard-total {
+  min-width: 2.5ch;
   text-align: right;
-  font-weight: 700;
+  font: 700 22px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-primary);
 }
 
 /* Overflow menu (minimal WF-11, ticket 14). */
