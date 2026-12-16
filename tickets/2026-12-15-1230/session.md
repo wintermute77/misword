@@ -22,7 +22,7 @@ Phase: 5 Refinement
 | 15 | 15-let-players-who-join-during-a-round-wait-for-the-next-round | User Story | 07 | Waiting players: late-join screen, no secrets, take part from next round (WF-09) | done | |
 | 16 | 16-session-control-and-recovery | Epic |  | Session control and recovery (working name): groups tickets 17–21 | in refinement | |
 | 17 | 17-show-a-phase-aware-overflow-menu-and-confirm-irreversible-actions | User Story | 16 | Overflow menu and confirmation dialogs: phase- and ownership-dependent menu, confirmation pattern, How to play view (WF-11, WF-12) | done | |
-| 18 | 18-close-voting-early-and-void-rounds-in-progress-or-just-revealed | User Story | 16 | Close voting early and void a round: post-reveal void reverses scores and selection history exactly once | in review | |
+| 18 | 18-close-voting-early-and-void-rounds-in-progress-or-just-revealed | User Story | 16 | Close voting early and void a round: post-reveal void reverses scores and selection history exactly once | done | |
 | 19 | 19-leave-a-session-and-transfer-session-ownership | User Story | 16 | Leave session and ownership transfer: leaving, explicit transfer, automatic transfer when owner leaves or disconnects | in refinement | |
 | 20 | 20-end-the-session-and-show-the-final-leaderboard | User Story | 16 | End session: final leaderboard with shared ranks and players who have left (WF-10) | in refinement | |
 | 21 | 21-recover-lost-connections-and-expire-abandoned-sessions | User Story | 16 | Connection recovery and session expiry: restore from stored credential, reconnect banner (WF-13), retry, expiry of abandoned sessions | in refinement | |
