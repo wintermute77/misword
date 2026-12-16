@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ClientMessage, MenuAction, SessionView } from '../shared/protocol.ts'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
-import { UNCONFIRMED } from './dialog-text.ts'
+import { CHOSEN_DISCONNECTED, UNCONFIRMED } from './dialog-text.ts'
 import { HowToPlay } from './HowToPlay.tsx'
 import { MenuButton } from './MenuButton.tsx'
+import { transferCandidates } from './transfer.ts'
+import { TransferChooser } from './TransferChooser.tsx'
 
-type Overlay = { kind: 'howToPlay' } | { kind: 'confirm'; action: MenuAction }
+type Overlay =
+  | { kind: 'howToPlay' }
+  // targetId: the player chosen to become the session owner, for Transfer ownership.
+  | { kind: 'confirm'; action: MenuAction; targetId?: string }
+  | { kind: 'transfer'; notice: string | null }
 
 export type SessionMenu = {
   // The "More" button, for the screen's status bar. Null when the player has no actions.
@@ -18,9 +24,17 @@ export type SessionMenu = {
   confirm: (action: MenuAction, from: HTMLElement | null) => void
 }
 
-// The request each confirmed action sends. Tickets 19 and 20 add theirs as they build them.
-function intentFor(action: MenuAction, view: SessionView): ClientMessage | null {
+// The request each confirmed action sends. Ticket 20 adds End session.
+function intentFor(
+  action: MenuAction,
+  view: SessionView,
+  targetId: string | undefined,
+): ClientMessage | null {
   switch (action) {
+    case 'transferOwnership':
+      return targetId
+        ? { type: 'transferOwnership', playerId: targetId, expectedRevision: view.revision }
+        : null
     case 'leaveSession':
       return { type: 'leaveSession' }
     case 'closeVotingEarly':
@@ -54,10 +68,22 @@ export function useSessionMenu(
 
   const close = useCallback(() => setOverlay(null), [])
 
+  // If the chosen player disconnects before the transfer is confirmed, the chooser comes back
+  // with the players still available (ticket 19, Scenarios 21 and 22).
+  const targetId = overlay?.kind === 'confirm' ? overlay.targetId : undefined
+  const targetGone =
+    targetId !== undefined &&
+    view !== null &&
+    !transferCandidates(view).some((p) => p.id === targetId)
+  const shown: Overlay | null = targetGone
+    ? { kind: 'transfer', notice: CHOSEN_DISCONNECTED }
+    : overlay
+
   const select = (action: MenuAction) => {
     setOpen(false)
     returnTo.current = button.current
     if (action === 'howToPlay') setOverlay({ kind: 'howToPlay' })
+    else if (action === 'transferOwnership') setOverlay({ kind: 'transfer', notice: null })
     else if (!UNCONFIRMED.has(action)) setOverlay({ kind: 'confirm', action })
     else if (view) {
       send({ type: 'returnToLobby', expectedRevision: view.revision })
@@ -84,13 +110,24 @@ export function useSessionMenu(
     overlays: (
       <>
         {overlay?.kind === 'howToPlay' && <HowToPlay onClose={close} />}
-        {overlay?.kind === 'confirm' && view && (
-          <ConfirmDialog
-            action={overlay.action}
+        {shown?.kind === 'transfer' && view && (
+          <TransferChooser
             view={view}
+            notice={shown.notice}
+            onClose={close}
+            onChoose={(id) =>
+              setOverlay({ kind: 'confirm', action: 'transferOwnership', targetId: id })
+            }
+          />
+        )}
+        {shown?.kind === 'confirm' && view && (
+          <ConfirmDialog
+            action={shown.action}
+            view={view}
+            handle={view.players.find((p) => p.id === shown.targetId)?.handle}
             onClose={close}
             onConfirm={() => {
-              const intent = intentFor(overlay.action, view)
+              const intent = intentFor(shown.action, view, shown.targetId)
               if (intent) send(intent)
               close()
             }}

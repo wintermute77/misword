@@ -99,7 +99,7 @@ describe('availableActions (ticket 17)', () => {
   it('offers nothing after the session ends, or to a departed player', () => {
     expect(availableActions(p.ended, 'p1')).toEqual([])
     expect(availableActions(p.ended, 'p2')).toEqual([])
-    const left = ok(leaveSession(p.lobby, 'p2'))
+    const left = ok(leaveSession(p.lobby, 'p2', 0))
     expect(availableActions(left, 'p2')).toEqual([])
   })
 })
@@ -161,23 +161,24 @@ describe('actionRefusal (ticket 17)', () => {
 describe('offeredActions (ticket 17)', () => {
   const p = phases()
 
-  // Until tickets 19 and 20 build them, the server can't carry out transfer, end, or a leave
-  // by the session owner or a participant mid-round. The menu leaves them out.
-  it('offers only the actions the server can carry out today', () => {
-    expect(offeredActions(p.interRound, 'p1')).toEqual(['howToPlay', 'returnToLobby', 'voidRound'])
-    expect(offeredActions(p.voting, 'p1')).toEqual(['howToPlay', 'closeVotingEarly', 'voidRound'])
-    expect(offeredActions(p.lobby, 'p2')).toEqual(['howToPlay', 'leaveSession'])
-    expect(offeredActions(p.clues, 'p2')).toEqual(['howToPlay'])
-    expect(offeredActions(p.clues, 'late')).toEqual(['howToPlay', 'leaveSession'])
-  })
-
-  it('is sent to each player in their view', () => {
-    expect(projectFor(p.interRound, 'p1').actions).toEqual([
+  it('offers every action but End session until ticket 20 builds it', () => {
+    expect(offeredActions(p.interRound, 'p1')).toEqual([
       'howToPlay',
+      'transferOwnership',
+      'leaveSession',
       'returnToLobby',
       'voidRound',
     ])
-    expect(projectFor(p.lobby, 'p2').actions).toEqual(['howToPlay', 'leaveSession'])
+    expect(offeredActions(p.lobby, 'p2')).toEqual(['howToPlay', 'leaveSession'])
+    expect(offeredActions(p.clues, 'p2')).toEqual(['howToPlay', 'leaveSession'])
+  })
+
+  it('is sent to each player in their view', () => {
+    expect(projectFor(p.lobby, 'p1').actions).toEqual([
+      'howToPlay',
+      'transferOwnership',
+      'leaveSession',
+    ])
     expect(projectFor(p.ended, 'p2').actions).toEqual([])
   })
 })

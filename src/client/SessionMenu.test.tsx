@@ -136,6 +136,7 @@ describe('overflow menu (ticket 17)', () => {
       selectedItemIndex: null,
       confirmed: false,
       confirmedCount: null,
+      left: [],
     }
     show(view(['howToPlay', 'leaveSession'], { phase: 'clues', round, you: 'p2' }))
     choose('How to play')
@@ -269,5 +270,63 @@ it('words Transfer ownership with the chosen handle', () => {
     text: 'Make Puzzled Fox the session owner? You will remain a player.',
     confirmLabel: 'Transfer ownership',
     destructive: false,
+  })
+})
+
+describe('transfer chooser (ticket 19)', () => {
+  const third = {
+    id: 'p3',
+    membership: 'active' as const,
+    handle: 'Jaunty Owl',
+    icon: '🦉',
+    score: 0,
+    isOwner: false,
+    connected: true,
+  }
+  const lobbyView = (players = view([]).players.concat(third), revision = 20) =>
+    view(['howToPlay', 'transferOwnership', 'leaveSession'], { phase: 'lobby', players, revision })
+
+  // Scenarios 19, 22 and 25.
+  it('lists connected active players, then asks to confirm the chosen one', () => {
+    const { send } = show(lobbyView())
+    choose('Transfer ownership')
+    const chooser = screen.getByRole('dialog', { name: 'Transfer ownership' })
+    const choices = within(chooser).getAllByRole('button', { name: /Puzzled Fox|Jaunty Owl/ })
+    expect(choices.map((b) => b.textContent)).toEqual(['🦊 Puzzled Fox', '🦉 Jaunty Owl'])
+    expect(document.activeElement).toBe(choices[0])
+    fireEvent.click(choices[1]!)
+    const dialog = screen.getByRole('dialog', { name: 'Transfer ownership' })
+    expect(
+      within(dialog).getByText('Make Jaunty Owl the session owner? You will remain a player.'),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Transfer ownership' }))
+    expect(send).toHaveBeenCalledWith({
+      type: 'transferOwnership',
+      playerId: 'p3',
+      expectedRevision: 20,
+    })
+  })
+
+  // Scenario 20.
+  it('explains an empty chooser', () => {
+    const alone = view([]).players.map((p) => ({ ...p, connected: p.id === 'p1' }))
+    show(lobbyView(alone))
+    choose('Transfer ownership')
+    expect(screen.getByText('No other connected players are available.')).toBeTruthy()
+    expect(within(screen.getByRole('dialog')).getAllByRole('button')).toHaveLength(1)
+  })
+
+  // Scenarios 21 and 22.
+  it('goes back to the chooser when the chosen player disconnects', () => {
+    const { send, rerender } = show(lobbyView())
+    choose('Transfer ownership')
+    fireEvent.click(screen.getByRole('button', { name: /Jaunty Owl/ }))
+    act(() => rerender(lobbyView(view([]).players.concat({ ...third, connected: false }), 21)))
+    expect(
+      screen.getByText('That player is no longer connected. Choose another player.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Jaunty Owl/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Puzzled Fox/ })).toBeTruthy()
+    expect(send).not.toHaveBeenCalled()
   })
 })

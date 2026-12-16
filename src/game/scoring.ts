@@ -18,7 +18,7 @@ export interface RoundScore {
 // round, before or after its results (ticket 18). The results and the leaderboard both use this.
 export function roundPoints(round: Round): Record<string, number> {
   const { points } = scoreRound(round)
-  return round.ownerVoid ? Object.fromEntries(Object.keys(points).map((id) => [id, 0])) : points
+  return round.voided ? Object.fromEntries(Object.keys(points).map((id) => [id, 0])) : points
 }
 
 // The fewest valid insider votes that let a round be scored.

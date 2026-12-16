@@ -1,5 +1,10 @@
 import type { ItemSet } from './items.ts'
 
+export interface RoundVoid {
+  by: 'owner' | 'departure'
+  in: 'countdown' | 'clues' | 'voting' | 'interRound'
+}
+
 // One round's content. It lives only on the server: projections must never send it before the
 // phase allows (target item to insiders only, from the clue phase onwards).
 export interface Round {
@@ -20,9 +25,10 @@ export interface Round {
   guess: number | null
   // Participants whose choice is confirmed and locked (ticket 12), in order of confirmation.
   confirmed: string[]
-  // The phase in which the session owner voided the round, or null (ticket 18). 'interRound'
-  // means after its results were shown.
-  ownerVoid: 'countdown' | 'clues' | 'voting' | 'interRound' | null
+  // Who voided the round, and in which phase, or null (tickets 18 and 19). Rounds voided for
+  // too few votes aren't marked: scoring finds them. In 'interRound' means after its results
+  // were shown.
+  voided: RoundVoid | null
   // The voting modifiers in force before the round was scored, so that voiding its result can
   // restore them (ticket 18, Scenario 8).
   boostedBefore: string[]
@@ -60,7 +66,7 @@ export function setUpRound(input: {
     suspects: {},
     guess: null,
     confirmed: [],
-    ownerVoid: null,
+    voided: null,
     boostedBefore: [],
   }
 }

@@ -759,3 +759,30 @@ h1.phase-pill {
   /* The wrapper shows focus. */
   outline: none;
 }
+
+/* Transfer ownership chooser (WF-12, ticket 19) */
+.transfer-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.transfer-choice {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  text-align: left;
+  background: var(--color-paper-card);
+  border: 1px solid var(--color-border-hairline);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+.transfer-choice:focus-visible {
+  border-color: var(--color-border-strong);
+}
+.dialog-actions.single {
+  grid-template-columns: 1fr;
+}

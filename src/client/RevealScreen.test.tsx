@@ -2,7 +2,12 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LeaderboardEntry, PlayerView, ResultView, SessionView } from '../shared/protocol.ts'
 import { RevealScreen } from './RevealScreen.tsx'
-import { OWNER_VOIDED_AFTER_TEXT, OWNER_VOIDED_TEXT, VOIDED_TEXT } from './reveal-text.ts'
+import {
+  DEPARTURE_VOIDED_TEXT,
+  OWNER_VOIDED_AFTER_TEXT,
+  OWNER_VOIDED_TEXT,
+  VOIDED_TEXT,
+} from './reveal-text.ts'
 
 // Ticket 13: the round results (WF-08A).
 
@@ -211,4 +216,11 @@ describe('voided by the session owner (ticket 18)', () => {
     expect(screen.queryByText(VOIDED_TEXT)).toBeNull()
     expect(screen.getByRole('button', { name: 'Next round' })).toBeTruthy()
   })
+})
+
+// Ticket 19: a round voided because a player left.
+it('explains a round voided because a player left, with no secrets', () => {
+  show({ ...VOIDED, voidedBy: 'departure' })
+  expect(screen.getByText(DEPARTURE_VOIDED_TEXT)).toBeTruthy()
+  expect(screen.queryByText('The target was')).toBeNull()
 })

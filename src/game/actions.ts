@@ -1,6 +1,6 @@
 import { MENU_ACTIONS, type MenuAction } from '../shared/protocol.ts'
 import { scoreRound } from './scoring.ts'
-import { isParticipant, type SessionState } from './session.ts'
+import type { SessionState } from './session.ts'
 
 // The overflow menu's rules (ticket 17, UI spec WF-11): which actions a player may take in the
 // current phase. The server checks every menu request against this table, and each player's
@@ -29,7 +29,7 @@ function allowedInPhase(state: SessionState, action: MenuAction): boolean {
     case 'voidRound':
       // Between rounds, only a scored result that hasn't been voided already (ticket 18).
       if (state.phase === 'interRound') {
-        return state.round !== null && !state.round.ownerVoid && !scoreRound(state.round).voided
+        return state.round !== null && !state.round.voided && !scoreRound(state.round).voided
       }
       return ['countdown', 'clues', 'voting'].includes(state.phase)
   }
@@ -66,23 +66,10 @@ export function actionRefusal(
   return null
 }
 
-// Whether the server can carry out the action today. Tickets 19 and 20 build the rest; each removes
-// its case here when its handler lands, so the menu never offers an action that would fail.
-function built(state: SessionState, playerId: string, action: MenuAction): boolean {
-  switch (action) {
-    case 'howToPlay':
-    case 'returnToLobby':
-    case 'closeVotingEarly':
-    case 'voidRound':
-      return true
-    case 'leaveSession':
-      // Ticket 19: the session owner, and players taking part in a round in progress.
-      return playerId !== state.ownerId && !isParticipant(state, playerId)
-    default:
-      return false
-  }
-}
+// Whether the server can carry out the action today. Ticket 20 builds End session and removes
+// this, so the menu never offers an action that would fail.
+const built = (action: MenuAction) => action !== 'endSession'
 
 // The actions the player's menu shows.
 export const offeredActions = (state: SessionState, playerId: string): MenuAction[] =>
-  availableActions(state, playerId).filter((action) => built(state, playerId, action))
+  availableActions(state, playerId).filter(built)

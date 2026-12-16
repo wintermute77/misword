@@ -222,10 +222,29 @@ describe('Leave session (ticket 15)', () => {
     expect(await again.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
   })
 
-  it('refuses the session owner until ticket 19', async () => {
-    const { sockets } = await inClues()
+  // Ticket 19, Scenarios 4 and 12: the session owner leaves mid-round as the guesser or not.
+  it('passes ownership on when the session owner leaves mid-round', async () => {
+    const { sockets, views, guesser } = await inClues()
     sockets[0]!.send({ type: 'leaveSession' })
-    expect(await sockets[0]!.nextRejection(0)).toEqual({ intent: 'leaveSession', reason: 'owner' })
+    expect(await sockets[0]!.closed()).toBe(CLOSE_LEFT)
+    const next = await latest(sockets[1]!, (v) => !v.players.some((p) => p.id === views[0]!.you))
+    expect(next.players.find((p) => p.isOwner)?.id).toBe(views[1]!.you)
+    // The round goes on unless the session owner was its guesser.
+    expect(next.phase).toBe(guesser === sockets[0] ? 'interRound' : 'clues')
+  })
+
+  // Ticket 19, Scenario 9.
+  it('lets a player who left join again as a new player on 0', async () => {
+    const created = await createSession()
+    const joined = await joinSession(created.sessionId)
+    const socket = await connectAs(created.sessionId, joined.credential)
+    await latest(socket, () => true)
+    socket.send({ type: 'leaveSession' })
+    expect(await socket.closed()).toBe(CLOSE_LEFT)
+    const again = await joinSession(created.sessionId)
+    expect(again.playerId).not.toBe(joined.playerId)
+    const view = await latest(await connectAs(created.sessionId, again.credential), () => true)
+    expect(view.players.find((p) => p.id === again.playerId)).toMatchObject({ score: 0 })
   })
 })
 
@@ -278,5 +297,60 @@ describe('close voting early and void (ticket 18)', () => {
     for (const view of views) {
       expect(view.result).toMatchObject({ voidedBy: 'owner', items: null, guesserId: null })
     }
+  })
+})
+
+describe('session ownership (ticket 19)', () => {
+  // Scenarios 10 and 24.
+  it('transfers ownership to a connected player, for everyone to see', async () => {
+    const created = await createSession()
+    const owner = await connectAs(created.sessionId, created.credential)
+    const joined = await joinSession(created.sessionId)
+    const other = await connectAs(created.sessionId, joined.credential)
+    const lobby = await latest(owner, (v) => v.players.filter((p) => p.connected).length === 2)
+    owner.send({ type: 'transferOwnership', playerId: 'nobody', expectedRevision: lobby.revision })
+    expect(await owner.nextRejection(0)).toEqual({
+      intent: 'transferOwnership',
+      reason: 'not-eligible',
+    })
+    owner.send({
+      type: 'transferOwnership',
+      playerId: joined.playerId,
+      expectedRevision: lobby.revision,
+    })
+    const theirs = await latest(
+      other,
+      (v) => v.players.find((p) => p.isOwner)?.id === joined.playerId,
+    )
+    expect(theirs.actions).toContain('transferOwnership')
+    const mine = await latest(
+      owner,
+      (v) => v.players.find((p) => p.isOwner)?.id === joined.playerId,
+    )
+    expect(mine.actions).not.toContain('transferOwnership')
+  })
+
+  // Scenario 13.
+  it('passes ownership on when the grace period for a disconnected owner runs out', async () => {
+    const created = await createSession()
+    const owner = await connectAs(created.sessionId, created.credential)
+    const joined = await joinSession(created.sessionId)
+    const other = await connectAs(created.sessionId, joined.credential)
+    await latest(other, (v) => v.players.filter((p) => p.connected).length === 2)
+    owner.ws.close()
+    await latest(other, (v) => v.players.filter((p) => p.connected).length === 1)
+    const stub = env.SESSION.get(env.SESSION.idFromString(created.sessionId))
+    const away = await runInDurableObject(stub, async (_instance, ctx) => {
+      const current = (await ctx.storage.get<SessionState>('state'))!
+      await ctx.storage.put('state', { ...current, ownerAwaySince: Date.now() - 61_000 })
+      return current.ownerAwaySince
+    })
+    expect(away).not.toBeNull()
+    await runDurableObjectAlarm(stub)
+    const view = await latest(
+      other,
+      (v) => v.players.find((p) => p.isOwner)?.id === joined.playerId,
+    )
+    expect(view.players.find((p) => p.id === created.playerId)!.isOwner).toBe(false)
   })
 })

@@ -60,6 +60,9 @@ function roundFor(state: SessionState, viewerId: string): RoundView | null {
     // Never who.
     confirmed: round.confirmed.includes(viewerId),
     confirmedCount: round.confirmed.includes(viewerId) ? round.confirmed.length : null,
+    left: state.players
+      .filter((p) => p.membership === 'departed' && round.participants.includes(p.id))
+      .map((p) => ({ id: p.id, handle: p.handle, icon: p.icon })),
   }
 }
 
@@ -75,8 +78,8 @@ function resultFor(state: SessionState, viewerId: string): ResultView | null {
   if (!round.participants.includes(viewerId)) return null
   const score = scoreRound(round)
   const points = roundPoints(round)
-  const voidedBy: ResultView['voidedBy'] = round.ownerVoid ? 'owner' : score.voided ? 'votes' : null
-  const secret = voidedBy !== null && round.ownerVoid !== 'interRound'
+  const voidedBy: ResultView['voidedBy'] = round.voided?.by ?? (score.voided ? 'votes' : null)
+  const secret = voidedBy !== null && round.voided?.in !== 'interRound'
   // Highest points first; ties keep the speaking order.
   const rows = round.speakingOrder
     .map((playerId) => ({

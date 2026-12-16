@@ -42,7 +42,11 @@ export function RoundScreen({
 }) {
   const isInsider = round.role === 'insider'
   const isOwner = view.players.find((p) => p.id === view.you)?.isOwner ?? false
-  const byId = new Map(view.players.map((p) => [p.id, p]))
+  // Participants who left keep their row, labelled, so the speaking order stays whole (ticket 19).
+  const byId = new Map<string, { handle: string; icon: string }>(
+    [...round.left, ...view.players].map((p) => [p.id, p]),
+  )
+  const hasLeft = (id: string) => round.left.some((p) => p.id === id)
 
   // A tap shows at once; the next snapshot (a newer revision) is the truth.
   const [pending, setPending] = useState<Pending | null>(null)
@@ -175,6 +179,7 @@ export function RoundScreen({
                   <span className="choice-label type-body">
                     {player?.handle}
                     {isMe && ' (you)'}
+                    {hasLeft(id) && ' (left)'}
                   </span>
                 </>
               }
