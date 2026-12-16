@@ -88,10 +88,10 @@ describe('session state', () => {
     let state = fresh()
     state = connect(state, { connectionId: 'c1', playerId: 'p1' })
     state = connect(state, { connectionId: 'c2', playerId: 'p1' })
-    state = disconnect(state, 'c1')
+    state = disconnect(state, 'c1', 0)
     expect(state.revision).toBe(3)
     expect(isConnected(state, 'p1')).toBe(true)
-    state = disconnect(state, 'c2')
+    state = disconnect(state, 'c2', 0)
     expect(isConnected(state, 'p1')).toBe(false)
   })
 
@@ -99,7 +99,7 @@ describe('session state', () => {
     const state = connect(fresh(), { connectionId: 'c1', playerId: 'p1' })
     expect(connect(state, { connectionId: 'c9', playerId: 'nobody' })).toBe(state)
     expect(connect(state, { connectionId: 'c1', playerId: 'p1' })).toBe(state)
-    expect(disconnect(state, 'zzz')).toBe(state)
+    expect(disconnect(state, 'zzz', 0)).toBe(state)
   })
 })
 
@@ -225,7 +225,7 @@ describe('starting a round (ticket 05)', () => {
   // Scenarios 4 and 5.
   it('counts connected active and waiting players, but not disconnected or departed ones', () => {
     expect(eligiblePlayers(lobbyWith(3, 'waiting'))).toHaveLength(3)
-    expect(eligiblePlayers(disconnect(lobbyWith(3), 'c3'))).toHaveLength(2)
+    expect(eligiblePlayers(disconnect(lobbyWith(3), 'c3', 0))).toHaveLength(2)
     expect(eligiblePlayers(lobbyWith(3, 'departed'))).toHaveLength(1)
   })
 
@@ -244,7 +244,7 @@ describe('starting a round (ticket 05)', () => {
   // Scenario 2.
   it('refuses to start with fewer than three connected players', () => {
     expect(start(lobbyWith(2))).toEqual({ ok: false, reason: 'not-enough-players' })
-    expect(start(disconnect(lobbyWith(3), 'c2'))).toEqual({
+    expect(start(disconnect(lobbyWith(3), 'c2', 0))).toEqual({
       ok: false,
       reason: 'not-enough-players',
     })
@@ -345,7 +345,7 @@ describe('updateIdentity (ticket 06)', () => {
           suspects: {},
           guess: null,
           confirmed: [],
-          ownerVoid: null,
+          voided: null,
           boostedBefore: [],
         },
       }
@@ -656,6 +656,7 @@ describe('clue phase choices (ticket 11)', () => {
         'confirmed',
         'confirmedCount',
         'items',
+        'left',
         'number',
         'role',
         'selectedItemIndex',
@@ -749,7 +750,7 @@ describe('clue phase choices (ticket 11)', () => {
     it('closes voting on the last confirmation, and not before, connected or not', () => {
       const { state, guesser, insiders } = voting()
       // insiders[2] disconnects; voting still waits for them.
-      let next = disconnect(state, insiders[2])
+      let next = disconnect(state, insiders[2], 0)
       next = ok(confirm(next, guesser, { index: 1 }))
       next = ok(confirm(next, insiders[0], { playerId: guesser }))
       next = ok(confirm(next, insiders[1], { playerId: insiders[0] }))
@@ -988,7 +989,7 @@ describe('clue phase choices (ticket 11)', () => {
       const { state } = inClues()
       let next = closeVoting(ok(endClues(join(state, 'late'), 'p1', { round: 1 })))
       next = connect(next, { connectionId: 'late-1', playerId: 'late' })
-      next = disconnect(next, 'late-1')
+      next = disconnect(next, 'late-1', 0)
       const started = ok(
         startRound(next, { playerId: 'p1', expectedRevision: next.revision }, 10, {
           bank: BANK,
@@ -998,27 +999,18 @@ describe('clue phase choices (ticket 11)', () => {
       expect(started.round!.participants).not.toContain('late')
     })
 
-    // Leave session (minimal, until ticket 19).
-    it('lets a waiting player leave, but not the session owner or a participant', () => {
-      const { state, guesser } = inClues()
+    // Leave session (ticket 15; ticket 19 covers the session owner and participants).
+    it('lets a waiting player leave', () => {
+      const { state } = inClues()
       const joined = connect(join(state, 'late'), { connectionId: 'late-1', playerId: 'late' })
-      const left = ok(leaveSession(joined, 'late'))
+      const left = ok(leaveSession(joined, 'late', 0))
       expect(membershipOf(left, 'late')).toBe('departed')
       expect(left.connections.some((c) => c.playerId === 'late')).toBe(false)
       expect(left.revision).toBe(joined.revision + 1)
       expect(projectFor(left, 'p1').players.map((p) => p.id)).not.toContain('late')
-      expect(leaveSession(left, 'late')).toEqual({
+      expect(leaveSession(left, 'late', 0)).toEqual({
         ok: false,
         reason: 'departed',
-      })
-      expect(leaveSession(joined, 'p1')).toEqual({
-        ok: false,
-        reason: 'owner',
-      })
-      const participant = guesser === 'p1' ? joined.round!.participants[1]! : guesser
-      expect(leaveSession(joined, participant)).toEqual({
-        ok: false,
-        reason: 'in-round',
       })
     })
   })

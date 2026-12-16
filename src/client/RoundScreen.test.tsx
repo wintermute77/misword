@@ -29,6 +29,7 @@ const roundFor = (role: RoundView['role'], extra: Partial<RoundView> = {}): Roun
   selectedItemIndex: null,
   confirmed: false,
   confirmedCount: null,
+  left: [],
   ...extra,
 })
 const viewFor = (round: RoundView, extra: Partial<SessionView> = {}): SessionView => ({
@@ -308,4 +309,25 @@ describe('voting (ticket 12)', () => {
     const insider = shape(show(roundFor('insider', { selectedPlayerId: 'p2' }), VOTING).container)
     expect(insider).toBe(before)
   })
+})
+
+// Ticket 19: a participant who left keeps their row in the speaking order.
+it('labels a participant who left', () => {
+  render(
+    <RoundScreen
+      view={viewFor(
+        roundFor('insider', {
+          left: [{ id: 'p5', handle: 'Gone Goat', icon: '🐐' }],
+          speakingOrder: ['p3', 'p1', 'p2', 'p5'],
+        }),
+      )}
+      round={roundFor('insider', {
+        left: [{ id: 'p5', handle: 'Gone Goat', icon: '🐐' }],
+        speakingOrder: ['p3', 'p1', 'p2', 'p5'],
+      })}
+      send={vi.fn(() => true)}
+      request={vi.fn()}
+    />,
+  )
+  expect(screen.getByText(/Gone Goat \(left\)/)).toBeTruthy()
 })

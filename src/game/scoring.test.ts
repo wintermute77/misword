@@ -16,7 +16,7 @@ function round(votes: Record<string, string>, guess: number | null, confirmed = 
     suspects: votes,
     guess,
     confirmed,
-    ownerVoid: null,
+    voided: null,
     boostedBefore: [],
   }
 }

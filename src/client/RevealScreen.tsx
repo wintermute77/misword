@@ -33,8 +33,11 @@ export function RevealScreen({
   const showing = result ? chosen : 'leaderboard'
   const number = result?.number ?? view.roundNumber
   const owner = view.players.find((p) => p.isOwner)
+  // Players who left are missing from the player list, but the leaderboard keeps their handle.
   const handleOf = (id: string) =>
-    view.players.find((p) => p.id === id)?.handle ?? 'Departed player'
+    view.players.find((p) => p.id === id)?.handle ??
+    leaderboard.find((e) => e.playerId === id)?.handle ??
+    'Departed player'
   const isOwner = view.players.find((p) => p.id === view.you)?.isOwner ?? false
   const totalVotes = (result?.correctVotes ?? 0) + (result?.incorrectVotes ?? 0)
 

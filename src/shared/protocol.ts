@@ -54,6 +54,8 @@ export const RoundView = z.object({
   confirmed: z.boolean(),
   // How many participants have confirmed: only sent to a viewer who has confirmed.
   confirmedCount: z.number().int().nullable(),
+  // Participants who have left the session, so their rows can still be labelled (ticket 19).
+  left: z.array(z.object({ id: z.string(), handle: z.string(), icon: z.string() })),
 })
 export type RoundView = z.infer<typeof RoundView>
 
@@ -61,8 +63,9 @@ export type RoundView = z.infer<typeof RoundView>
 export const ResultView = z.object({
   number: z.number().int().positive(),
   voided: z.boolean(),
-  // Why: too few valid votes (ticket 13), or the session owner (ticket 18). Null when scored.
-  voidedBy: z.enum(['votes', 'owner']).nullable(),
+  // Why: too few valid votes (ticket 13), the session owner (ticket 18), or a player leaving
+  // (ticket 19). Null when scored.
+  voidedBy: z.enum(['votes', 'owner', 'departure']).nullable(),
   items: z.array(z.string()).nullable(),
   targetIndex: z.number().int().nullable(),
   guesserId: z.string().nullable(),
@@ -162,6 +165,12 @@ export const ClientMessage = z.discriminatedUnion('type', [
   // other players' private choices raise the revision without telling the session owner.
   z.object({ type: z.literal('closeVotingEarly'), round: z.number().int().positive() }),
   z.object({ type: z.literal('voidRound'), round: z.number().int().positive() }),
+  // The session owner hands ownership to another player (ticket 19).
+  z.object({
+    type: z.literal('transferOwnership'),
+    playerId: z.string().max(100),
+    expectedRevision: z.number().int().nonnegative(),
+  }),
   // The session owner returns everyone to the lobby between rounds (ticket 14).
   z.object({
     type: z.literal('returnToLobby'),

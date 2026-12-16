@@ -15,7 +15,9 @@ import {
   returnToLobby,
   endCountdown,
   nextDeadline,
+  settleOwnership,
   startRound,
+  transferOwnership,
   voidRound,
   updateIdentity,
   type SessionState,
@@ -30,7 +32,7 @@ import {
 } from '../shared/protocol.ts'
 import itemsCsv from '../../data/items.csv?raw'
 import { parseItemBank, type ItemSet } from '../game/items.ts'
-import type { Round } from '../game/round.ts'
+import type { Round, RoundVoid } from '../game/round.ts'
 import { hashCredential, newCredential, secureRandom } from './crypto.ts'
 import { registryFor } from './registry.ts'
 
@@ -195,7 +197,7 @@ export class Session extends DurableObject<Env> {
       return
     }
     if (parsed.type === 'leaveSession') {
-      const result = leaveSession(current, playerId)
+      const result = leaveSession(current, playerId, Date.now())
       if (!result.ok) {
         this.reject(ws, current, playerId, parsed.type, result.reason)
         return
@@ -212,6 +214,12 @@ export class Session extends DurableObject<Env> {
         const attachment = socket.deserializeAttachment() as SocketAttachment | null
         if (attachment?.playerId === playerId) socket.close(CLOSE_LEFT, 'Left the session')
       }
+      return
+    }
+    if (parsed.type === 'transferOwnership') {
+      const result = transferOwnership(current, playerId, parsed)
+      if (result.ok) await this.update(result.state)
+      else this.reject(ws, current, playerId, parsed.type, result.reason)
       return
     }
     if (parsed.type === 'returnToLobby') {
@@ -319,21 +327,26 @@ export class Session extends DurableObject<Env> {
       delete pending[playerId]
       await this.ctx.storage.put(PENDING_KEY, pending)
     }
-    await this.update(connect(current, { connectionId: attachment.connectionId, playerId }))
+    // The first player back after the session owner left alone takes over (ticket 19).
+    const connected = connect(current, { connectionId: attachment.connectionId, playerId })
+    await this.update(settleOwnership(connected, Date.now()))
   }
 
   private async dropSocket(ws: WebSocket): Promise<void> {
     const attachment = ws.deserializeAttachment() as SocketAttachment | null
     const current = await this.load()
     if (!attachment?.playerId || !current) return
-    await this.update(disconnect(current, attachment.connectionId))
+    const now = Date.now()
+    await this.update(settleOwnership(disconnect(current, attachment.connectionId, now), now))
   }
 
-  // Ends the countdown at its deadline (ticket 10). Safe to run late, early or twice.
+  // Ends the countdown at its deadline (ticket 10), and passes ownership on once a disconnected
+  // session owner's grace period is over (ticket 19). Safe to run late, early or twice.
   async alarm(): Promise<void> {
     const current = await this.load()
     if (!current) return
-    const next = endCountdown(current, Date.now())
+    const now = Date.now()
+    const next = settleOwnership(endCountdown(current, now), now)
     if (next === current) await this.scheduleAlarm(current)
     else await this.update(next)
   }
@@ -387,18 +400,10 @@ export class Session extends DurableObject<Env> {
         countdownEndsAt: null,
         usedItemSetIds: [],
         boostedPlayerIds: [],
+        ownerAwaySince: null,
         ...stored,
         // Rounds saved before ticket 11 have no choices.
-        round: stored.round
-          ? {
-              suspects: {},
-              guess: null,
-              confirmed: [],
-              ownerVoid: null,
-              boostedBefore: [],
-              ...(stored.round as Partial<Round>),
-            }
-          : null,
+        round: stored.round ? loadRound(stored.round) : null,
         players: (stored.players ?? []).map((p) => ({ ...p, guesserCount: p.guesserCount ?? 0 })),
       } as SessionState)
     )
@@ -407,6 +412,20 @@ export class Session extends DurableObject<Env> {
   private async getMap(key: string): Promise<Record<string, string>> {
     return (await this.ctx.storage.get<Record<string, string>>(key)) ?? {}
   }
+}
+
+// Rounds saved before ticket 11 have no choices; before ticket 19, a session owner's void was
+// stored as ownerVoid.
+function loadRound(stored: Partial<Round> & { ownerVoid?: RoundVoid['in'] | null }): Round {
+  const { ownerVoid, ...round } = stored
+  return {
+    suspects: {},
+    guess: null,
+    confirmed: [],
+    boostedBefore: [],
+    voided: ownerVoid ? { by: 'owner', in: ownerVoid } : null,
+    ...round,
+  } as Round
 }
 
 function parseClientMessage(raw: string | ArrayBuffer): ClientMessage | null {

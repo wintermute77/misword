@@ -133,6 +133,7 @@ describe('end of the countdown (ticket 10)', () => {
         selectedItemIndex: null,
         confirmed: false,
         confirmedCount: null,
+        left: [],
       })
     }
     let lateView = lateSocket.views.at(-1)!

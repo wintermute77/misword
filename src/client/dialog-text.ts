@@ -16,6 +16,10 @@ export const UNCONFIRMED: ReadonlySet<MenuAction> = new Set(['howToPlay', 'retur
 
 export const NO_LONGER_AVAILABLE = 'This action is no longer available.'
 
+// The transfer chooser (ticket 19, Scenarios 20 and 22).
+export const NO_ELIGIBLE_PLAYERS = 'No other connected players are available.'
+export const CHOSEN_DISCONNECTED = 'That player is no longer connected. Choose another player.'
+
 export type Confirmation = { text: string; confirmLabel: string; destructive: boolean }
 
 // The confirmation dialog's wording (WF-12, Scenarios 17–23). The confirm button repeats the menu

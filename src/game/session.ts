@@ -4,7 +4,7 @@ import { checkIdentity, type Identity, type IdentityRefusal } from './identity.t
 import { chooseItemSet, markRevealed, type ItemSet } from './items.ts'
 import { chooseGuesser, recordCompletedRound, recordVoidedRound } from './guesser.ts'
 import { scoreRound } from './scoring.ts'
-import { setUpRound, type Round } from './round.ts'
+import { setUpRound, type Round, type RoundVoid } from './round.ts'
 
 // Authoritative session state. It lives only on the server; clients receive projections of it.
 // Credentials are deliberately not part of this state, so no projection can include them.
@@ -57,6 +57,8 @@ export interface SessionState {
   // Insiders who voted for the wrong player in the immediately preceding completed round, so get
   // the voting modifier when the next guesser is chosen (ticket 09). Server only.
   boostedPlayerIds: string[]
+  // When the session owner's last socket closed, or null while they are connected (ticket 19).
+  ownerAwaySince: number | null
 }
 
 export interface NewPlayer {
@@ -86,6 +88,7 @@ export function createSession(input: {
     round: null,
     usedItemSetIds: [],
     boostedPlayerIds: [],
+    ownerAwaySince: null,
   }
 }
 
@@ -117,15 +120,20 @@ export function connect(state: SessionState, connection: Connection): SessionSta
     ...state,
     revision: state.revision + 1,
     connections: [...state.connections, connection],
+    ownerAwaySince: connection.playerId === state.ownerId ? null : state.ownerAwaySince,
   }
 }
 
-export function disconnect(state: SessionState, connectionId: string): SessionState {
+// The session owner's grace period starts when their last socket closes (ticket 19).
+export function disconnect(state: SessionState, connectionId: string, now: number): SessionState {
   if (!state.connections.some((c) => c.connectionId === connectionId)) return state
+  const connections = state.connections.filter((c) => c.connectionId !== connectionId)
+  const ownerGone = !connections.some((c) => c.playerId === state.ownerId)
   return {
     ...state,
     revision: state.revision + 1,
-    connections: state.connections.filter((c) => c.connectionId !== connectionId),
+    connections,
+    ownerAwaySince: ownerGone ? (state.ownerAwaySince ?? now) : null,
   }
 }
 
@@ -168,7 +176,7 @@ export function startRound(
     state.usedItemSetIds,
     // A round voided during its countdown never showed its set, so the set isn't skipped as the
     // previous one (ticket 18, Scenario 6).
-    state.round && state.round.ownerVoid !== 'countdown' ? state.round.itemSetId : null,
+    state.round && state.round.voided?.in !== 'countdown' ? state.round.itemSetId : null,
     setup.random,
   )
   const roundNumber = state.roundNumber + 1
@@ -240,7 +248,16 @@ export function endCountdown(state: SessionState, now: number): SessionState {
 // The earliest pending deadline, for the Durable Object's single alarm (ADR 4). Later tickets
 // add the owner-transfer grace period, the disconnection limit and session expiry.
 export function nextDeadline(state: SessionState): number | null {
-  return state.phase === 'countdown' ? state.countdownEndsAt : null
+  const deadlines: number[] = []
+  if (state.phase === 'countdown' && state.countdownEndsAt !== null) {
+    deadlines.push(state.countdownEndsAt)
+  }
+  // The owner's grace period, only while someone else is here to take over (ticket 19).
+  const someoneElse = state.connections.some((c) => c.playerId !== state.ownerId)
+  if (state.ownerAwaySince !== null && someoneElse && state.phase !== 'ended') {
+    deadlines.push(state.ownerAwaySince + OWNER_GRACE_MS)
+  }
+  return deadlines.length > 0 ? Math.min(...deadlines) : null
 }
 
 // Choices are made in the clue phase and may change during voting until confirmed (ticket 12).
@@ -430,24 +447,28 @@ export function voidRound(
           score: p.score - (points[p.id] ?? 0),
           guesserCount: p.id === round.guesserId ? p.guesserCount - 1 : p.guesserCount,
         })),
-        round: { ...round, ownerVoid: 'interRound' },
+        round: { ...round, voided: { by: 'owner', in: 'interRound' } },
       },
     }
   }
+  return { ok: true, state: voidInProgress(state, 'owner') }
+}
+
+// Voids the round in progress (tickets 18 and 19): no points, every choice cleared, no selection
+// history, and on to the inter-round screen. Waiting players become active, as at any round's end.
+function voidInProgress(state: SessionState, by: RoundVoid['by']): SessionState {
+  const round = state.round!
   const phase = state.phase as 'countdown' | 'clues' | 'voting'
-  return {
-    ok: true,
-    state: recordVoidedRound({
-      ...state,
-      phase: 'interRound',
-      revision: state.revision + 1,
-      countdownEndsAt: null,
-      players: state.players.map((p) =>
-        p.membership === 'waiting' ? { ...p, membership: 'active' } : p,
-      ),
-      round: { ...round, suspects: {}, guess: null, confirmed: [], ownerVoid: phase },
-    }),
-  }
+  return recordVoidedRound({
+    ...state,
+    phase: 'interRound',
+    revision: state.revision + 1,
+    countdownEndsAt: null,
+    players: state.players.map((p) =>
+      p.membership === 'waiting' ? { ...p, membership: 'active' } : p,
+    ),
+    round: { ...round, suspects: {}, guess: null, confirmed: [], voided: { by, in: phase } },
+  })
 }
 
 export type ReturnRefusal = ActionRefusal
@@ -466,31 +487,96 @@ export function returnToLobby(
   return { ok: true, state: { ...state, phase: 'lobby', revision: state.revision + 1 } }
 }
 
-export type LeaveRefusal = 'departed' | 'owner' | 'in-round' | ActionRefusal
+export type LeaveRefusal = 'departed' | ActionRefusal
 
-// A player leaves the session (ticket 15, minimal). They become departed: they stay on the
-// leaderboard, but leave the player list, and their connections are dropped. Until ticket 19
-// adds ownership transfer and leaving mid-round, the session owner and the players taking part
-// in a round in progress can't leave.
+// A player leaves the session (tickets 15 and 19). They become departed: they keep their total on
+// the leaderboard, leave the player list, take no part in later rounds, and their connections are
+// dropped (Scenarios 1 and 2). In a round in progress, a participant leaving during the countdown,
+// or the guesser leaving later, voids it (Scenarios 3 and 4). An insider stays in the round: a
+// confirmed vote still counts, and an unconfirmed one is missing (Scenarios 5–7). The last player
+// to leave ends the session (Scenario 8). Ownership then settles (Scenarios 12, 14 and 16).
 export function leaveSession(
   state: SessionState,
   playerId: string,
+  now: number,
 ): { ok: true; state: SessionState } | { ok: false; reason: LeaveRefusal } {
   const player = state.players.find((p) => p.id === playerId)
   if (!player || player.membership === 'departed') return { ok: false, reason: 'departed' }
   const refusal = actionRefusal(state, playerId, 'leaveSession')
   if (refusal) return { ok: false, reason: refusal }
-  if (playerId === state.ownerId) return { ok: false, reason: 'owner' }
-  if (isParticipant(state, playerId)) return { ok: false, reason: 'in-round' }
+  let next: SessionState = {
+    ...state,
+    revision: state.revision + 1,
+    players: state.players.map((p) =>
+      p.id === playerId ? { ...p, membership: 'departed' as const } : p,
+    ),
+    connections: state.connections.filter((c) => c.playerId !== playerId),
+  }
+  if (next.players.every((p) => p.membership === 'departed')) {
+    return { ok: true, state: { ...next, phase: 'ended', countdownEndsAt: null } }
+  }
+  const voids =
+    isParticipant(state, playerId) &&
+    (state.phase === 'countdown' || state.round!.guesserId === playerId)
+  if (voids) next = voidInProgress(next, 'departure')
+  return { ok: true, state: settleOwnership(next, now) }
+}
+
+// How long a disconnected session owner has to come back before ownership passes on (agreed
+// defaults, ticket 19 Scenario 13).
+export const OWNER_GRACE_MS = 60_000
+
+// Who may become the session owner by transfer: a connected active player other than the owner
+// (ticket 19, Scenario 11).
+export const canReceiveOwnership = (state: SessionState, playerId: string) =>
+  playerId !== state.ownerId &&
+  state.players.some((p) => p.id === playerId && p.membership === 'active') &&
+  isConnected(state, playerId)
+
+// The session owner hands ownership to another player, in the lobby or between rounds (ticket 19,
+// Scenarios 10 and 11). The phase doesn't change, and the previous owner stays a player.
+export function transferOwnership(
+  state: SessionState,
+  playerId: string,
+  request: { playerId: string; expectedRevision: number },
+): { ok: true; state: SessionState } | { ok: false; reason: ActionRefusal | 'not-eligible' } {
+  const refusal = actionRefusal(state, playerId, 'transferOwnership', {
+    revision: request.expectedRevision,
+  })
+  if (refusal) return { ok: false, reason: refusal }
+  if (!canReceiveOwnership(state, request.playerId)) return { ok: false, reason: 'not-eligible' }
   return {
     ok: true,
     state: {
       ...state,
+      ownerId: request.playerId,
+      ownerAwaySince: null,
       revision: state.revision + 1,
-      players: state.players.map((p) =>
-        p.id === playerId ? { ...p, membership: 'departed' as const } : p,
-      ),
-      connections: state.connections.filter((c) => c.playerId !== playerId),
     },
   }
+}
+
+// Passes ownership on when the session owner is gone: departed, or disconnected for the grace
+// period (ticket 19, Scenarios 12–16). It goes to the earliest-joined connected active player.
+// If there is none during a round, a connected waiting player takes it, after the round is voided
+// and they become active. If nobody is connected, nothing changes, and the first player to
+// reconnect takes it. The server runs this after every leave, connect, disconnect and alarm.
+export function settleOwnership(state: SessionState, now: number): SessionState {
+  if (state.phase === 'ended') return state
+  const owner = state.players.find((p) => p.id === state.ownerId)
+  const away = state.ownerAwaySince !== null && now - state.ownerAwaySince >= OWNER_GRACE_MS
+  if (owner && owner.membership !== 'departed' && !away) return state
+  const connected = (membership: Membership) =>
+    state.players.find(
+      (p) => p.id !== state.ownerId && p.membership === membership && isConnected(state, p.id),
+    )
+  const active = connected('active')
+  if (active) {
+    return { ...state, ownerId: active.id, ownerAwaySince: null, revision: state.revision + 1 }
+  }
+  const waiting = connected('waiting')
+  if (waiting && ROUND_PHASES.includes(state.phase)) {
+    return { ...voidInProgress(state, 'departure'), ownerId: waiting.id, ownerAwaySince: null }
+  }
+  return state
 }
