@@ -1,5 +1,5 @@
 import type { LeaderboardEntry } from '../shared/protocol.ts'
-import { scoreRound } from './scoring.ts'
+import { roundPoints } from './scoring.ts'
 import type { SessionState } from './session.ts'
 
 // Ticket 14: the leaderboard between rounds. Every player in the session, departed players
@@ -7,7 +7,7 @@ import type { SessionState } from './session.ts'
 // are listed alphabetically by handle. The round change is each player's points for the latest
 // round: 0 when it was voided, and 0 for anyone who didn't take part.
 export function leaderboardFor(state: SessionState): LeaderboardEntry[] {
-  const points = state.round ? scoreRound(state.round).points : {}
+  const points = state.round ? roundPoints(state.round) : {}
   const sorted = [...state.players].sort(
     (a, b) => b.score - a.score || a.handle.localeCompare(b.handle, 'en', { sensitivity: 'base' }),
   )

@@ -18,10 +18,18 @@ export type SessionMenu = {
   confirm: (action: MenuAction, from: HTMLElement | null) => void
 }
 
-// The request each confirmed action sends. Tickets 18–20 add theirs as they build them.
+// The request each confirmed action sends. Tickets 19 and 20 add theirs as they build them.
 function intentFor(action: MenuAction, view: SessionView): ClientMessage | null {
-  if (action === 'leaveSession') return { type: 'leaveSession', expectedRevision: view.revision }
-  return null
+  switch (action) {
+    case 'leaveSession':
+      return { type: 'leaveSession' }
+    case 'closeVotingEarly':
+    case 'voidRound':
+      // They name the round (ticket 18).
+      return { type: action, round: view.roundNumber }
+    default:
+      return null
+  }
 }
 
 // WF-11 (ticket 17): the overflow menu. It lists exactly the actions in the player's view, which

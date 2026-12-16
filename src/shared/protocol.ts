@@ -61,6 +61,8 @@ export type RoundView = z.infer<typeof RoundView>
 export const ResultView = z.object({
   number: z.number().int().positive(),
   voided: z.boolean(),
+  // Why: too few valid votes (ticket 13), or the session owner (ticket 18). Null when scored.
+  voidedBy: z.enum(['votes', 'owner']).nullable(),
   items: z.array(z.string()).nullable(),
   targetIndex: z.number().int().nullable(),
   guesserId: z.string().nullable(),
@@ -154,10 +156,12 @@ export const ClientMessage = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('endClues'), round: z.number().int().positive() }),
   // The player leaves the session (ticket 15; ticket 19 extends who may).
-  z.object({
-    type: z.literal('leaveSession'),
-    expectedRevision: z.number().int().nonnegative(),
-  }),
+  // It names no revision: a repeat finds the player already departed (ticket 18).
+  z.object({ type: z.literal('leaveSession') }),
+  // The session owner's round actions (ticket 18). Like endClues they name the round, because
+  // other players' private choices raise the revision without telling the session owner.
+  z.object({ type: z.literal('closeVotingEarly'), round: z.number().int().positive() }),
+  z.object({ type: z.literal('voidRound'), round: z.number().int().positive() }),
   // The session owner returns everyone to the lobby between rounds (ticket 14).
   z.object({
     type: z.literal('returnToLobby'),

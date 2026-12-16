@@ -2,7 +2,7 @@ import type { SessionView } from '../shared/protocol.ts'
 import type { ResultView, RoundView } from '../shared/protocol.ts'
 import { offeredActions } from './actions.ts'
 import { leaderboardFor } from './leaderboard.ts'
-import { scoreRound } from './scoring.ts'
+import { roundPoints, scoreRound } from './scoring.ts'
 import { isConnected, isParticipant, type SessionState } from './session.ts'
 
 // Builds the view of the session that one player is allowed to see.
@@ -63,8 +63,10 @@ function roundFor(state: SessionState, viewerId: string): RoundView | null {
   }
 }
 
-// The reveal (ticket 13). Once voting has closed, every participant gets the same result. A voided round keeps its secrets: no target,
-// guesser, guess or vote, for anyone (Scenarios 16 and 25).
+// The reveal (ticket 13). Once voting has closed, every participant gets the same result. A round
+// voided before its results were shown keeps its secrets: no target, guesser, guess or vote, for
+// anyone (ticket 13, Scenarios 16 and 25; ticket 18, Scenario 13). A result voided afterwards
+// keeps them, with every player's points at 0 (ticket 18, Scenario 15).
 function resultFor(state: SessionState, viewerId: string): ResultView | null {
   const round = state.round
   if (state.phase !== 'interRound' || !round) return null
@@ -72,36 +74,36 @@ function resultFor(state: SessionState, viewerId: string): ResultView | null {
   // (ticket 15, Scenario 16).
   if (!round.participants.includes(viewerId)) return null
   const score = scoreRound(round)
+  const points = roundPoints(round)
+  const voidedBy: ResultView['voidedBy'] = round.ownerVoid ? 'owner' : score.voided ? 'votes' : null
+  const secret = voidedBy !== null && round.ownerVoid !== 'interRound'
   // Highest points first; ties keep the speaking order.
   const rows = round.speakingOrder
     .map((playerId) => ({
       playerId,
-      points: score.points[playerId] ?? 0,
-      votedFor: score.voided ? null : (score.votes[playerId] ?? null),
+      points: points[playerId] ?? 0,
+      votedFor: secret ? null : (score.votes[playerId] ?? null),
     }))
     .sort((a, b) => b.points - a.points)
-  if (score.voided) {
+  const base = { number: round.number, voided: voidedBy !== null, voidedBy, rows }
+  if (secret) {
     return {
-      number: round.number,
-      voided: true,
+      ...base,
       items: null,
       targetIndex: null,
       guesserId: null,
       guess: null,
       correctVotes: null,
       incorrectVotes: null,
-      rows,
     }
   }
   return {
-    number: round.number,
-    voided: false,
+    ...base,
     items: round.items,
     targetIndex: round.targetIndex,
     guesserId: round.guesserId,
     guess: score.guess,
     correctVotes: score.correctVotes,
     incorrectVotes: score.incorrectVotes,
-    rows,
   }
 }

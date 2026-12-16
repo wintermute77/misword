@@ -218,14 +218,27 @@ describe('confirmation dialogs (ticket 17)', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('sends the request on confirm, with the revision showing at that moment', () => {
+  it('sends the request on confirm, from the view showing at that moment', () => {
     const { send, rerender } = show(view(['howToPlay', 'leaveSession'], { you: 'p2' }))
     choose('Leave session')
     rerender(view(['howToPlay', 'leaveSession'], { you: 'p2', revision: 21 }))
     const dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Leave session' }))
-    expect(send).toHaveBeenCalledWith({ type: 'leaveSession', expectedRevision: 21 })
+    expect(send).toHaveBeenCalledWith({ type: 'leaveSession' })
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // Ticket 18: the session owner's round actions name the round.
+  it.each([
+    ['Close voting early', 'Close voting', 'closeVotingEarly'],
+    ['Void round', 'Void round', 'voidRound'],
+  ])('sends %s for the current round', (option, confirmLabel, type) => {
+    const { send } = show(
+      view(['howToPlay', 'leaveSession', 'closeVotingEarly', 'voidRound'], { phase: 'voting' }),
+    )
+    choose(option)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirmLabel }))
+    expect(send).toHaveBeenCalledWith({ type, round: 2 })
   })
 
   // Scenario 16.

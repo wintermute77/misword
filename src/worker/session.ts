@@ -7,6 +7,7 @@ import {
   createSession,
   chooseItem,
   chooseSuspect,
+  closeVotingEarly,
   confirmChoice,
   disconnect,
   endClues,
@@ -15,6 +16,7 @@ import {
   endCountdown,
   nextDeadline,
   startRound,
+  voidRound,
   updateIdentity,
   type SessionState,
 } from '../game/session.ts'
@@ -193,7 +195,7 @@ export class Session extends DurableObject<Env> {
       return
     }
     if (parsed.type === 'leaveSession') {
-      const result = leaveSession(current, playerId, parsed)
+      const result = leaveSession(current, playerId)
       if (!result.ok) {
         this.reject(ws, current, playerId, parsed.type, result.reason)
         return
@@ -214,6 +216,13 @@ export class Session extends DurableObject<Env> {
     }
     if (parsed.type === 'returnToLobby') {
       const result = returnToLobby(current, playerId, parsed)
+      if (result.ok) await this.update(result.state)
+      else this.reject(ws, current, playerId, parsed.type, result.reason)
+      return
+    }
+    if (parsed.type === 'closeVotingEarly' || parsed.type === 'voidRound') {
+      const act = parsed.type === 'closeVotingEarly' ? closeVotingEarly : voidRound
+      const result = act(current, playerId, parsed)
       if (result.ok) await this.update(result.state)
       else this.reject(ws, current, playerId, parsed.type, result.reason)
       return
@@ -381,7 +390,14 @@ export class Session extends DurableObject<Env> {
         ...stored,
         // Rounds saved before ticket 11 have no choices.
         round: stored.round
-          ? { suspects: {}, guess: null, confirmed: [], ...(stored.round as Partial<Round>) }
+          ? {
+              suspects: {},
+              guess: null,
+              confirmed: [],
+              ownerVoid: null,
+              boostedBefore: [],
+              ...(stored.round as Partial<Round>),
+            }
           : null,
         players: (stored.players ?? []).map((p) => ({ ...p, guesserCount: p.guesserCount ?? 0 })),
       } as SessionState)

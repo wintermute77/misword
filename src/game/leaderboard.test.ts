@@ -31,6 +31,8 @@ const ROUND: Round = {
   suspects: { a: 'c', b: 'c' },
   guess: 0,
   confirmed: ['a', 'b', 'c'],
+  ownerVoid: null,
+  boostedBefore: [],
 }
 const session = (players: Player[], round: Round | null = ROUND) =>
   ({ players, round, phase: 'interRound' }) as unknown as SessionState
