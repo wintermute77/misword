@@ -5,8 +5,8 @@ Phase: 5 Refinement
 ## Tickets
 | # | Folder | Type | Epic | Approved scope | Status | Jira |
 |---|---|---|---|---|---|---|
-| 01 | 01-replace-the-landing-screen-title-and-strapline-with-the-misword-logo | User Story | | Landing screen logo: replace the landing screen title and strapline with the logo in design/misword-logo.png (Input 3) | finalised | |
-| 02 | 02-change-session-to-game-in-the-landing-screen-start-and-join-buttons | User Story | | Start and Join button labels: relabel "Session" to "Game" on the landing screen Start and Join buttons; "session owner" wording elsewhere unchanged (Input 4) | finalised | |
+| 01 | 01-replace-the-landing-screen-title-and-strapline-with-the-misword-logo | User Story | | Landing screen logo: replace the landing screen title and strapline with the logo in design/misword-logo.png (Input 3) | done | |
+| 02 | 02-change-session-to-game-in-the-landing-screen-start-and-join-buttons | User Story | | Start and Join button labels: relabel "Session" to "Game" on the landing screen Start and Join buttons; "session owner" wording elsewhere unchanged (Input 4) | done | |
 | 03 | 03-simplify-the-clue-screen-header-with-role-specific-play-instructions | User Story | | Clue screen instructions: remove the "Items" list title and its subtitle; make the subtitle under the "you are" title a role-specific how-to-play line (Input 5) | done | |
 | 04 | 04-rename-speaking-order-to-player-order-in-rounds-and-how-to-play | User Story | | Player order label: relabel "Speaking order" to "Player order" on the clue screen (Input 6) | done | |
 | 05 | 05-move-the-join-code-from-round-screens-to-the-session-owner-menu | User Story | | Session code location: remove the session code from the clue screen; available to the session owner as a menu item (Input 7) | done | |
