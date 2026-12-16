@@ -31,11 +31,14 @@ export function RoundScreen({
   round,
   send,
   request,
+  menu,
 }: {
   view: SessionView
   round: RoundView
   send: (message: ClientMessage) => boolean
   request: (message: Extract<ClientMessage, { requestId: string }>) => Promise<RequestResult>
+  // The overflow menu button (ticket 17).
+  menu?: ReactNode
 }) {
   const isInsider = round.role === 'insider'
   const isOwner = view.players.find((p) => p.id === view.you)?.isOwner ?? false
@@ -102,7 +105,10 @@ export function RoundScreen({
         <span className="phase-pill type-kicker">
           Round {round.number} / {phaseLabel(view.phase)}
         </span>
-        <span className="type-body connection">{view.code}</span>
+        <span className="status-actions">
+          <span className="type-body connection">{view.code}</span>
+          {menu}
+        </span>
       </header>
 
       <section className="role-text">

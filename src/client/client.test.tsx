@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
 import { App } from './App.tsx'
@@ -20,6 +20,7 @@ const view = (revision: number, sessionId = 's1'): SessionView => ({
   result: null,
   leaderboard: null,
   countdownEndsAt: null,
+  actions: ['howToPlay'],
   players: [],
 })
 
@@ -306,6 +307,7 @@ describe('Waiting player (ticket 04)', () => {
       result: null,
       leaderboard: null,
       countdownEndsAt: null,
+      actions: ['howToPlay'],
       players: [
         {
           id: 'p1',
@@ -375,6 +377,7 @@ describe('Round routing (ticket 10)', () => {
       result: null,
       leaderboard: null,
       countdownEndsAt: null,
+      actions: ['howToPlay'],
       players: [
         {
           id: 'p1',
@@ -512,6 +515,7 @@ describe('Reveal routing (ticket 13)', () => {
         },
       ],
       countdownEndsAt: null,
+      actions: ['howToPlay'],
       players: [
         {
           id: 'p2',
@@ -583,6 +587,7 @@ describe('Late-joiner screen (ticket 15)', () => {
     result: null,
     leaderboard: null,
     countdownEndsAt: null,
+    actions: ['howToPlay'],
     players: PLAYERS,
     ...extra,
   })
@@ -618,7 +623,7 @@ describe('Late-joiner screen (ticket 15)', () => {
 
   // Scenarios 8–13: the WF-09 wording, Edit identity and Leave session.
   it('shows the round number, the code and both buttons, and leaves the session', async () => {
-    const server = fakeServer(snapshotFor('p2'))
+    const server = fakeServer(snapshotFor('p2', { actions: ['howToPlay', 'leaveSession'] }))
     saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
     history.replaceState(null, '', '/s/abc123')
     render(<App />)
@@ -629,8 +634,17 @@ describe('Late-joiner screen (ticket 15)', () => {
     expect(screen.getByText('You join when the next round begins.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Edit identity' })).toBeTruthy()
 
+    // Ticket 17, Scenarios 13 and 17: Leave session asks first.
     fireEvent.click(screen.getByRole('button', { name: 'Leave session' }))
-    expect(server.sent.at(-1)).toEqual({ type: 'leaveSession' })
+    const dialog = screen.getByRole('dialog', { name: 'Leave session' })
+    expect(server.sent).not.toContainEqual(expect.objectContaining({ type: 'leaveSession' }))
+    expect(
+      within(dialog).getByText(
+        'Leave this session? You will no longer take part. Your score stays on the leaderboard.',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave session' }))
+    expect(server.sent.at(-1)).toEqual({ type: 'leaveSession', expectedRevision: 7 })
     // The server closes the socket: the credential is forgotten and the start page shows.
     server.close(CLOSE_LEFT)
     expect(await screen.findByRole('button', { name: 'Start a session' })).toBeTruthy()

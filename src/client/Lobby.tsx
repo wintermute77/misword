@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { animalName, canEditIdentity } from '../game/identity.ts'
 import { countsTowardsStart, MIN_PLAYERS } from '../game/session.ts'
 import type { ClientMessage, PlayerView, SessionView } from '../shared/protocol.ts'
@@ -16,6 +16,7 @@ export function LobbyScreen({
   clockOffset,
   send,
   saveIdentity,
+  menu,
 }: {
   view: SessionView
   url: string
@@ -23,11 +24,14 @@ export function LobbyScreen({
   clockOffset: number
   send: (message: ClientMessage) => boolean
   saveIdentity: SaveIdentity
+  // The overflow menu button (ticket 17).
+  menu?: ReactNode
 }) {
   const owner = view.players.find((p) => p.isOwner)
   const isOwner = owner?.id === view.you
   const me = view.players.find((p) => p.id === view.you)
   const canEdit = me !== undefined && canEditIdentity(view.phase, me.membership, view.inRound)
+  const counting = view.phase === 'countdown' && view.countdownEndsAt !== null
   const [editing, setEditing] = useState(false)
   const ownRow = useRef<HTMLButtonElement>(null)
   const closeSheet = useCallback(() => {
@@ -39,7 +43,11 @@ export function LobbyScreen({
     <main className="screen lobby">
       <header className="status-bar">
         <span className="type-heading">Misword</span>
-        {statusText && <span className="type-body connection">{statusText}</span>}
+        <span className="status-actions">
+          {statusText && <span className="type-body connection">{statusText}</span>}
+          {/* During the countdown the menu sits on the overlay instead. */}
+          {!counting && menu}
+        </span>
       </header>
 
       <Invite code={view.code} url={url} />
@@ -82,11 +90,12 @@ export function LobbyScreen({
         <IdentitySheet view={view} me={me} save={saveIdentity} onClose={closeSheet} />
       )}
 
-      {view.phase === 'countdown' && view.countdownEndsAt !== null && (
+      {counting && (
         <CountdownOverlay
           roundNumber={view.roundNumber}
-          endsAt={view.countdownEndsAt}
+          endsAt={view.countdownEndsAt!}
           clockOffset={clockOffset}
+          menu={menu}
         />
       )}
     </main>

@@ -1,11 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type {
   ClientMessage,
   LeaderboardEntry,
   ResultView,
   SessionView,
 } from '../shared/protocol.ts'
-import { OverflowMenu } from './OverflowMenu.tsx'
 import { StartGame } from './Lobby.tsx'
 import { formatPoints, VOIDED_TEXT } from './reveal-text.ts'
 
@@ -19,12 +18,15 @@ export function RevealScreen({
   result,
   leaderboard,
   send,
+  menu,
 }: {
   view: SessionView
   // Null for a player who wasn't in the round: they see the leaderboard only (ticket 15).
   result: ResultView | null
   leaderboard: LeaderboardEntry[]
   send: (message: ClientMessage) => boolean
+  // The overflow menu button (ticket 17).
+  menu?: ReactNode
 }) {
   const [chosen, setShowing] = useState<'results' | 'leaderboard'>('results')
   const showing = result ? chosen : 'leaderboard'
@@ -43,16 +45,7 @@ export function RevealScreen({
         </h1>
         <span className="status-actions">
           <span className="type-body connection">{view.code}</span>
-          {isOwner && (
-            <OverflowMenu
-              items={[
-                {
-                  label: 'Back to lobby',
-                  onSelect: () => send({ type: 'returnToLobby', expectedRevision: view.revision }),
-                },
-              ]}
-            />
-          )}
+          {menu}
         </span>
       </header>
 

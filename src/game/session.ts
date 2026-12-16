@@ -1,4 +1,5 @@
 import type { Membership, SessionPhase } from '../shared/protocol.ts'
+import { actionRefusal, type ActionRefusal } from './actions.ts'
 import { checkIdentity, type Identity, type IdentityRefusal } from './identity.ts'
 import { chooseItemSet, markRevealed, type ItemSet } from './items.ts'
 import { chooseGuesser, recordCompletedRound, recordVoidedRound } from './guesser.ts'
@@ -386,7 +387,7 @@ export function closeVoting(state: SessionState): SessionState {
       })
 }
 
-export type ReturnRefusal = 'stale' | 'wrong-phase' | 'not-owner'
+export type ReturnRefusal = ActionRefusal
 
 // The session owner takes everyone back to the session lobby between rounds (ticket 14).
 // Totals, the selection history and the used item sets are kept.
@@ -395,13 +396,12 @@ export function returnToLobby(
   playerId: string,
   request: { expectedRevision: number },
 ): { ok: true; state: SessionState } | { ok: false; reason: ReturnRefusal } {
-  if (request.expectedRevision !== state.revision) return { ok: false, reason: 'stale' }
-  if (playerId !== state.ownerId) return { ok: false, reason: 'not-owner' }
-  if (state.phase !== 'interRound') return { ok: false, reason: 'wrong-phase' }
+  const refusal = actionRefusal(state, playerId, 'returnToLobby', request.expectedRevision)
+  if (refusal) return { ok: false, reason: refusal }
   return { ok: true, state: { ...state, phase: 'lobby', revision: state.revision + 1 } }
 }
 
-export type LeaveRefusal = 'departed' | 'owner' | 'in-round'
+export type LeaveRefusal = 'departed' | 'owner' | 'in-round' | ActionRefusal
 
 // A player leaves the session (ticket 15, minimal). They become departed: they stay on the
 // leaderboard, but leave the player list, and their connections are dropped. Until ticket 19
@@ -410,9 +410,12 @@ export type LeaveRefusal = 'departed' | 'owner' | 'in-round'
 export function leaveSession(
   state: SessionState,
   playerId: string,
+  request: { expectedRevision: number },
 ): { ok: true; state: SessionState } | { ok: false; reason: LeaveRefusal } {
   const player = state.players.find((p) => p.id === playerId)
   if (!player || player.membership === 'departed') return { ok: false, reason: 'departed' }
+  const refusal = actionRefusal(state, playerId, 'leaveSession', request.expectedRevision)
+  if (refusal) return { ok: false, reason: refusal }
   if (playerId === state.ownerId) return { ok: false, reason: 'owner' }
   if (isParticipant(state, playerId)) return { ok: false, reason: 'in-round' }
   return {

@@ -1,5 +1,6 @@
 import type { SessionView } from '../shared/protocol.ts'
 import type { ResultView, RoundView } from '../shared/protocol.ts'
+import { offeredActions } from './actions.ts'
 import { leaderboardFor } from './leaderboard.ts'
 import { scoreRound } from './scoring.ts'
 import { isConnected, isParticipant, type SessionState } from './session.ts'
@@ -33,6 +34,7 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
         isOwner: p.id === state.ownerId,
         connected: isConnected(state, p.id),
       })),
+    actions: offeredActions(state, viewerId),
   }
 }
 

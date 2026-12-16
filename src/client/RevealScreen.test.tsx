@@ -67,6 +67,7 @@ function show(result: ResultView, you = 'p1', players = [1, 2, 3, 4].map(player)
     result,
     leaderboard: BOARD,
     countdownEndsAt: null,
+    actions: ['howToPlay'],
     players,
   }
   const send = vi.fn(() => true)
@@ -183,28 +184,5 @@ describe('leaderboard (ticket 14)', () => {
     openBoard()
     expect(screen.getByRole('button', { name: 'Next round' })).toHaveProperty('disabled', true)
     expect(screen.getByText('At least three players are needed to start.')).toBeTruthy()
-  })
-
-  // Scenarios 25–27: the menu, by keyboard, with no confirmation.
-  it('gives the session owner Back to lobby in the menu, with no confirmation', () => {
-    const { send } = show(SCORED)
-    const more = screen.getByRole('button', { name: 'More' })
-    fireEvent.click(more)
-    const item = screen.getByRole('menuitem', { name: 'Back to lobby' })
-    expect(document.activeElement).toBe(item)
-    fireEvent.keyDown(item, { key: 'Escape' })
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(document.activeElement).toBe(more)
-
-    fireEvent.click(more)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to lobby' }))
-    expect(send).toHaveBeenCalledWith({ type: 'returnToLobby', expectedRevision: 20 })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.queryByRole('menu')).toBeNull()
-  })
-
-  it('gives other players no menu', () => {
-    show(SCORED, 'p2')
-    expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
   })
 })

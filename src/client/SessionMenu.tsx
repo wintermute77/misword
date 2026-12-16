@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ClientMessage, MenuAction, SessionView } from '../shared/protocol.ts'
+import { ConfirmDialog } from './ConfirmDialog.tsx'
+import { UNCONFIRMED } from './dialog-text.ts'
+import { HowToPlay } from './HowToPlay.tsx'
+import { MenuButton } from './MenuButton.tsx'
+
+type Overlay = { kind: 'howToPlay' } | { kind: 'confirm'; action: MenuAction }
+
+export type SessionMenu = {
+  // The "More" button, for the screen's status bar. Null when the player has no actions.
+  button: ReactNode
+  // How to play and the confirmation dialog. LobbyPage renders them once, above every screen,
+  // so an open dialog stays open and follows the session when the phase changes.
+  overlays: ReactNode
+  // Opens the confirmation for an action from outside the menu, such as the waiting screen's
+  // Leave session button. Focus returns to `from` when it closes.
+  confirm: (action: MenuAction, from: HTMLElement | null) => void
+}
+
+// The request each confirmed action sends. Tickets 18–20 add theirs as they build them.
+function intentFor(action: MenuAction, view: SessionView): ClientMessage | null {
+  if (action === 'leaveSession') return { type: 'leaveSession', expectedRevision: view.revision }
+  return null
+}
+
+// WF-11 (ticket 17): the overflow menu. It lists exactly the actions in the player's view, which
+// the server works out for the phase and the player's role.
+export function useSessionMenu(
+  view: SessionView | null,
+  send: (message: ClientMessage) => boolean,
+): SessionMenu {
+  const [open, setOpen] = useState(false)
+  const [overlay, setOverlay] = useState<Overlay | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const returnTo = useRef<HTMLElement | null>(null)
+
+  // Focus goes back once the overlay has gone: the page behind a modal dialog can't take focus.
+  // If the screen has changed meanwhile, the menu button on the new screen takes it.
+  useEffect(() => {
+    if (overlay || !returnTo.current) return
+    const target = returnTo.current?.isConnected ? returnTo.current : button.current
+    returnTo.current = null
+    target?.focus()
+  }, [overlay])
+
+  const close = useCallback(() => setOverlay(null), [])
+
+  const select = (action: MenuAction) => {
+    setOpen(false)
+    returnTo.current = button.current
+    if (action === 'howToPlay') setOverlay({ kind: 'howToPlay' })
+    else if (!UNCONFIRMED.has(action)) setOverlay({ kind: 'confirm', action })
+    else if (view) {
+      send({ type: 'returnToLobby', expectedRevision: view.revision })
+      button.current?.focus()
+    }
+  }
+
+  const confirm = useCallback((action: MenuAction, from: HTMLElement | null) => {
+    returnTo.current = from
+    setOverlay({ kind: 'confirm', action })
+  }, [])
+
+  return {
+    button:
+      view && view.actions.length > 0 ? (
+        <MenuButton
+          actions={view.actions}
+          open={open}
+          setOpen={setOpen}
+          onSelect={select}
+          buttonRef={button}
+        />
+      ) : null,
+    overlays: (
+      <>
+        {overlay?.kind === 'howToPlay' && <HowToPlay onClose={close} />}
+        {overlay?.kind === 'confirm' && view && (
+          <ConfirmDialog
+            action={overlay.action}
+            view={view}
+            onClose={close}
+            onConfirm={() => {
+              const intent = intentFor(overlay.action, view)
+              if (intent) send(intent)
+              close()
+            }}
+          />
+        )}
+      </>
+    ),
+    confirm,
+  }
+}
