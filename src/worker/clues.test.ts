@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionState } from '../game/session.ts'
 import { CLOSE_INVALID_CREDENTIAL, CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
 import { closeAllSockets, connectAs, createSession, joinSession } from './test-helpers.ts'
@@ -187,6 +187,16 @@ describe('confirming (ticket 12)', () => {
       expect(lobby.players.map((p) => p.score)).toEqual(between.players.map((p) => p.score))
       expect(lobby.leaderboard).toBeNull()
     }
+
+    // Ticket 17, Scenarios 2 and 4: a repeat is refused as stale, and once in the lobby the
+    // action is out of its phase.
+    sockets[0]!.send({ type: 'returnToLobby', expectedRevision: between.revision })
+    expect(await sockets[0]!.nextRejection(0)).toEqual({ intent: 'returnToLobby', reason: 'stale' })
+    sockets[0]!.send({ type: 'returnToLobby', expectedRevision: lobbies[0]!.revision })
+    expect(await sockets[0]!.nextRejection(1)).toEqual({
+      intent: 'returnToLobby',
+      reason: 'wrong-phase',
+    })
   })
 })
 
@@ -199,7 +209,15 @@ describe('Leave session (ticket 15)', () => {
     const waiting = await latest(socket, (v) => v.players.some((p) => p.id === v.you))
     expect(waiting).toMatchObject({ inRound: false, round: null })
 
-    socket.send({ type: 'leaveSession' })
+    // Ticket 17, Scenario 3: a request based on an earlier state is refused, and the player
+    // gets the current state.
+    const before = socket.views.length
+    socket.send({ type: 'leaveSession', expectedRevision: waiting.revision - 1 })
+    expect(await socket.nextRejection(0)).toEqual({ intent: 'leaveSession', reason: 'stale' })
+    await vi.waitFor(() => expect(socket.views.length).toBeGreaterThan(before))
+    expect(socket.views.at(-1)!.revision).toBe(waiting.revision)
+
+    socket.send({ type: 'leaveSession', expectedRevision: waiting.revision })
     expect(await socket.closed()).toBe(CLOSE_LEFT)
     const owner = await latest(sockets[0]!, (v) => !v.players.some((p) => p.id === waiting.you))
     expect(owner.players).toHaveLength(3)
@@ -210,7 +228,8 @@ describe('Leave session (ticket 15)', () => {
 
   it('refuses the session owner until ticket 19', async () => {
     const { sockets } = await inClues()
-    sockets[0]!.send({ type: 'leaveSession' })
+    const view = await latest(sockets[0]!, () => true)
+    sockets[0]!.send({ type: 'leaveSession', expectedRevision: view.revision })
     expect(await sockets[0]!.nextRejection(0)).toEqual({ intent: 'leaveSession', reason: 'owner' })
   })
 })

@@ -31,6 +31,7 @@ const lobby = (players: PlayerView[], extra: Partial<SessionView> = {}): Session
   result: null,
   leaderboard: null,
   countdownEndsAt: null,
+  actions: ['howToPlay'],
   players,
   ...extra,
 })

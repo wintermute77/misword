@@ -6,6 +6,19 @@ import { z } from 'zod'
 export const SessionPhase = z.enum(['lobby', 'countdown', 'clues', 'voting', 'interRound', 'ended'])
 export type SessionPhase = z.infer<typeof SessionPhase>
 
+// The overflow menu's actions, in the order the menu lists them (ticket 17).
+export const MENU_ACTIONS = [
+  'howToPlay',
+  'transferOwnership',
+  'leaveSession',
+  'endSession',
+  'returnToLobby',
+  'closeVotingEarly',
+  'voidRound',
+] as const
+export const MenuAction = z.enum(MENU_ACTIONS)
+export type MenuAction = z.infer<typeof MenuAction>
+
 export const SessionCode = z.string().regex(/^\d{4}$/)
 
 // Waiting players joined during a round and take part from the next one (ticket 04, Scenario 6).
@@ -99,6 +112,8 @@ export const SessionView = z.object({
   countdownEndsAt: z.number().nullable(),
   // In the order the players joined.
   players: z.array(PlayerView),
+  // The overflow menu's actions for the viewer, in menu order (ticket 17).
+  actions: z.array(MenuAction),
 })
 export type SessionView = z.infer<typeof SessionView>
 
@@ -139,7 +154,10 @@ export const ClientMessage = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('endClues'), round: z.number().int().positive() }),
   // The player leaves the session (ticket 15; ticket 19 extends who may).
-  z.object({ type: z.literal('leaveSession') }),
+  z.object({
+    type: z.literal('leaveSession'),
+    expectedRevision: z.number().int().nonnegative(),
+  }),
   // The session owner returns everyone to the lobby between rounds (ticket 14).
   z.object({
     type: z.literal('returnToLobby'),

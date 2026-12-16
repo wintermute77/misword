@@ -193,7 +193,7 @@ export class Session extends DurableObject<Env> {
       return
     }
     if (parsed.type === 'leaveSession') {
-      const result = leaveSession(current, playerId)
+      const result = leaveSession(current, playerId, parsed)
       if (!result.ok) {
         this.reject(ws, current, playerId, parsed.type, result.reason)
         return

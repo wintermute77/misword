@@ -15,6 +15,7 @@ import { LiveAnnouncer } from './LiveAnnouncer.tsx'
 import { LobbyScreen } from './Lobby.tsx'
 import { RevealScreen } from './RevealScreen.tsx'
 import { RoundScreen } from './RoundScreen.tsx'
+import { useSessionMenu, type SessionMenu } from './SessionMenu.tsx'
 import { navigate } from './routing.ts'
 import { phaseLabel } from './snapshot.ts'
 import { useSessionSocket, type ConnectionStatus } from './useSessionSocket.ts'
@@ -98,6 +99,7 @@ function JoinByUrl({
 
 function Lobby({ sessionId, credential }: { sessionId: string; credential: string }) {
   const { view, status, send, request, clockOffset } = useSessionSocket(sessionId, credential)
+  const menu = useSessionMenu(view, send)
   const saveIdentity: SaveIdentity = useCallback(
     (identity) => request({ type: 'updateIdentity', requestId: crypto.randomUUID(), ...identity }),
     [request],
@@ -118,11 +120,48 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
     )
   }
 
+  return (
+    <>
+      <Screen
+        sessionId={sessionId}
+        view={view}
+        status={status}
+        menu={menu}
+        send={send}
+        request={request}
+        clockOffset={clockOffset}
+        saveIdentity={saveIdentity}
+      />
+      {/* Rendered here, outside the screens, so they stay open across phase changes. */}
+      {menu.overlays}
+    </>
+  )
+}
+
+function Screen({
+  sessionId,
+  view,
+  status,
+  menu,
+  send,
+  request,
+  clockOffset,
+  saveIdentity,
+}: {
+  sessionId: string
+  view: SessionView
+  status: ConnectionStatus
+  menu: SessionMenu
+  send: (message: ClientMessage) => boolean
+  request: Parameters<typeof RoundScreen>[0]['request']
+  clockOffset: number
+  saveIdentity: SaveIdentity
+}) {
   const me = view.players.find((p) => p.id === view.you)
   // Waiting players, and players left out of the round in progress, see no round (ticket 10).
   const roundInProgress = ROUND_PHASES.includes(view.phase)
   if (me && (me.membership === 'waiting' || (roundInProgress && !view.inRound))) {
-    return <WaitingScreen view={view} me={me} saveIdentity={saveIdentity} send={send} />
+    return <WaitingScreen view={view} me={me} saveIdentity={saveIdentity} menu={menu} />
   }
   // Between rounds. Players who weren't in the round get the leaderboard only (ticket 15).
   if (view.leaderboard) {
@@ -141,6 +180,7 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
           result={view.result}
           leaderboard={view.leaderboard}
           send={send}
+          menu={menu.button}
         />
       </>
     )
@@ -149,7 +189,13 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
     return (
       <>
         <LiveAnnouncer message={`Phase: ${phaseLabel(view.phase)}`} />
-        <RoundScreen view={view} round={view.round} send={send} request={request} />
+        <RoundScreen
+          view={view}
+          round={view.round}
+          send={send}
+          request={request}
+          menu={menu.button}
+        />
       </>
     )
   }
@@ -164,6 +210,7 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
         clockOffset={clockOffset}
         send={send}
         saveIdentity={saveIdentity}
+        menu={menu.button}
       />
     </>
   )
@@ -175,15 +222,16 @@ function WaitingScreen({
   view,
   me,
   saveIdentity,
-  send,
+  menu,
 }: {
   view: SessionView
   me: PlayerView
   saveIdentity: SaveIdentity
-  send: (message: ClientMessage) => boolean
+  menu: SessionMenu
 }) {
   const [editing, setEditing] = useState(false)
   const editButton = useRef<HTMLButtonElement>(null)
+  const leaveButton = useRef<HTMLButtonElement>(null)
   const closeSheet = useCallback(() => {
     setEditing(false)
     editButton.current?.focus()
@@ -193,6 +241,7 @@ function WaitingScreen({
     <main className="screen">
       <header className="status-bar">
         <span className="type-body">Misword / {view.code}</span>
+        {menu.button}
       </header>
       {/* WF-09 (ticket 15). */}
       <h1 className="type-heading">You're in!</h1>
@@ -208,9 +257,14 @@ function WaitingScreen({
       <button ref={editButton} className="btn-secondary" onClick={() => setEditing(true)}>
         Edit identity
       </button>
-      {/* The session owner can leave once ticket 19 adds ownership transfer. */}
-      {!me.isOwner && (
-        <button className="btn-secondary" onClick={() => send({ type: 'leaveSession' })}>
+      {/* Shown when the server offers it: ticket 19 adds the session owner. It asks for
+          confirmation like the menu's Leave session (ticket 17, Scenario 13). */}
+      {view.actions.includes('leaveSession') && (
+        <button
+          ref={leaveButton}
+          className="btn-secondary"
+          onClick={() => menu.confirm('leaveSession', leaveButton.current)}
+        >
           Leave session
         </button>
       )}
