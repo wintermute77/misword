@@ -129,7 +129,7 @@ describe('guesser screen', () => {
     show(roundFor('guesser'))
     expect(screen.getByText('You are the guesser')).toBeTruthy()
     // Feedback ticket 03, Scenario 3: the role subtitle replaces the items guidance.
-    const guidance = screen.getByText('Guess the target word')
+    const guidance = screen.getByText('Guess the target word, and think of a word that links to it')
     expect(screen.queryByText('Tap to select target')).toBeNull()
     expect(screen.queryByText('Target')).toBeNull()
     // The list keeps its name for screen readers, without a visible heading.
