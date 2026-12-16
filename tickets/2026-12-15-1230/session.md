@@ -20,12 +20,12 @@ Phase: 5 Refinement
 | 13 | 13-score-each-round-and-reveal-the-target-guesser-and-votes | User Story | 07 | Scoring and round reveal: scoring rules, automatic void with fewer than two valid insider votes, reveal screen (WF-08A) | done | |
 | 14 | 14-show-the-leaderboard-and-inter-round-controls-between-rounds | User Story | 07 | Leaderboard and inter-round controls: round change and running total, shared ranks; session owner next round or back to lobby (WF-08B) | done | |
 | 15 | 15-let-players-who-join-during-a-round-wait-for-the-next-round | User Story | 07 | Waiting players: late-join screen, no secrets, take part from next round (WF-09) | done | |
-| 16 | 16-session-control-and-recovery | Epic |  | Session control and recovery (working name): groups tickets 17–21 | in refinement | |
+| 16 | 16-session-control-and-recovery | Epic |  | Session control and recovery (working name): groups tickets 17–21 | done | |
 | 17 | 17-show-a-phase-aware-overflow-menu-and-confirm-irreversible-actions | User Story | 16 | Overflow menu and confirmation dialogs: phase- and ownership-dependent menu, confirmation pattern, How to play view (WF-11, WF-12) | done | |
 | 18 | 18-close-voting-early-and-void-rounds-in-progress-or-just-revealed | User Story | 16 | Close voting early and void a round: post-reveal void reverses scores and selection history exactly once | done | |
 | 19 | 19-leave-a-session-and-transfer-session-ownership | User Story | 16 | Leave session and ownership transfer: leaving, explicit transfer, automatic transfer when owner leaves or disconnects | done | |
 | 20 | 20-end-the-session-and-show-the-final-leaderboard | User Story | 16 | End session: final leaderboard with shared ranks and players who have left (WF-10) | done | |
-| 21 | 21-recover-lost-connections-and-expire-abandoned-sessions | User Story | 16 | Connection recovery and session expiry: restore from stored credential, reconnect banner (WF-13), retry, expiry of abandoned sessions | in review | |
+| 21 | 21-recover-lost-connections-and-expire-abandoned-sessions | User Story | 16 | Connection recovery and session expiry: restore from stored credential, reconnect banner (WF-13), retry, expiry of abandoned sessions | done | |
 
 ## Product Owner decisions
 - 2026-12-15 12:38 Intake closed by the Product Owner ("That's all the input.")
