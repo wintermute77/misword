@@ -99,7 +99,8 @@ describe('scored round', () => {
     expect(items.map((i) => i.querySelector('.choice-label')!.textContent)).toEqual(ITEMS)
     expect(within(items[0]!).getByText('Target')).toBeTruthy()
     expect(screen.getByText('Noble Owl was the guesser')).toBeTruthy()
-    expect(screen.getByText('Guessed Fortress / incorrect')).toBeTruthy()
+    // Feedback ticket 09, Scenario 2.
+    expect(screen.getByText('They incorrectly guessed Fortress')).toBeTruthy()
   })
 
   // Feedback ticket 05, Scenario 2: no join code on the results or the leaderboard.
@@ -110,24 +111,72 @@ describe('scored round', () => {
     expect(screen.queryByText('0042')).toBeNull()
   })
 
+  // Feedback ticket 09, Scenario 1.
   it('says when the guess was correct', () => {
     show({ ...SCORED, guess: 0 })
-    expect(screen.getByText('Guessed Castle / correct')).toBeTruthy()
+    expect(screen.getByText('They correctly guessed Castle')).toBeTruthy()
   })
 
-  // Scenario 19.
+  // Scenario 19; feedback ticket 09, Scenario 3.
   it('says when the guesser made no guess', () => {
     show({ ...SCORED, guess: null })
-    expect(screen.getByText('No guess made')).toBeTruthy()
+    expect(screen.getByText('They did not make a guess')).toBeTruthy()
   })
 
   // Scenarios 20–23.
   it('shows every vote, the vote counts and signed points', () => {
     show({ ...SCORED, correctVotes: 2, incorrectVotes: 1 })
-    expect(screen.getByText('1 of 3 votes were incorrect')).toBeTruthy()
+    // Feedback ticket 09, Scenario 4: the line counts correct votes.
+    expect(screen.getByText('2 of 3 votes were correct')).toBeTruthy()
     expect(cells('Grumpy Tiger')).toEqual(['Grumpy Tiger (you)', 'Noble Owl', '+2'])
     expect(cells('Jaunty Fox')).toEqual(['Jaunty Fox', 'No vote', '0'])
     expect(cells('Noble Owl')).toEqual(['Noble Owl', '–', '−2'])
+  })
+})
+
+describe('results highlighting and wording (feedback tickets 08 and 09)', () => {
+  const rows = () =>
+    within(screen.getByRole('heading', { name: 'The target was' }).parentElement!).getAllByRole(
+      'listitem',
+    )
+  // Each item's state classes and badge, in order.
+  const marks = () =>
+    rows().map((row) => [
+      row.className.replace('choice-row', '').trim(),
+      row.querySelector('.choice-badge')!.textContent,
+    ])
+
+  // Scenarios 1, 2 and 3: the target in green, a wrong choice in red with a Guess badge.
+  it('marks the target and the wrong choice', () => {
+    show(SCORED)
+    expect(marks()).toEqual([
+      ['is-target', 'Target'],
+      ['', ''],
+      ['', ''],
+      ['is-wrong-guess', 'Guess'],
+      ['', ''],
+    ])
+    // The badge is inside the row, so a screen reader reads it with the word.
+    expect(rows()[3]!.textContent).toBe('FortressGuess')
+  })
+
+  // Scenarios 4 and 5: only the target is marked.
+  it.each([
+    ['a correct guess', 0],
+    ['no guess', null],
+  ])('marks only the target after %s', (_, guess) => {
+    show({ ...SCORED, guess })
+    expect(marks().filter(([state]) => state !== '')).toEqual([['is-target', 'Target']])
+  })
+
+  // Ticket 09, Scenario 5.
+  it.each([
+    [1, 0, '1 of 1 vote was correct'],
+    [0, 1, '0 of 1 vote was correct'],
+    [0, 2, '0 of 2 votes were correct'],
+  ])('counts %i correct and %i incorrect votes as "%s"', (correctVotes, incorrectVotes, text) => {
+    show({ ...SCORED, correctVotes, incorrectVotes })
+    expect(screen.getByText(text)).toBeTruthy()
   })
 })
 
