@@ -65,10 +65,10 @@ function show(
     result.rerender(screenFor(r, { ...extra, ...e }))
   return { send, request, rerender, container: result.container }
 }
-const itemRows = () =>
-  within(screen.getByRole('heading', { name: 'Items' }).parentElement!).getAllByRole('listitem')
+// The items list has no heading (feedback ticket 03): it is the first list on the screen.
+const itemRows = () => within(screen.getAllByRole('list')[0]!).getAllByRole('listitem')
 const orderRows = () =>
-  within(screen.getByRole('heading', { name: 'Speaking order' }).parentElement!).getAllByRole(
+  within(screen.getByRole('heading', { name: 'Player order' }).parentElement!).getAllByRole(
     'listitem',
   )
 
@@ -79,14 +79,17 @@ afterEach(() => {
 
 describe('insider screen', () => {
   // Scenarios 12, 13 and 17.
-  it('shows the insider wording, the target badge, and guidance above the speaking order', () => {
+  it('shows the insider wording, the target badge, and guidance above the player order', () => {
     show(roundFor('insider'))
     expect(screen.getByText('You are an insider')).toBeTruthy()
-    expect(screen.getByText('Conceal the target')).toBeTruthy()
+    // Feedback ticket 03, Scenario 2.
+    expect(
+      screen.getByText('Think of a word that links to the highlighted target word'),
+    ).toBeTruthy()
     expect(within(itemRows()[0]!).getByText('Target')).toBeTruthy()
     expect(itemRows()[0]!.className).toContain('is-target')
     const guidance = screen.getByText('Tap to select suspect')
-    const list = screen.getByRole('radiogroup', { name: 'Speaking order' })
+    const list = screen.getByRole('radiogroup', { name: 'Player order' })
     expect(guidance.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // The items are not options for an insider.
     expect(screen.getAllByRole('radiogroup')).toHaveLength(1)
@@ -122,12 +125,14 @@ describe('insider screen', () => {
 
 describe('guesser screen', () => {
   // Scenarios 14, 15 and 17.
-  it('shows the guesser wording, no target, and guidance above the items', () => {
+  it('shows the guesser wording above the items, and no target', () => {
     show(roundFor('guesser'))
     expect(screen.getByText('You are the guesser')).toBeTruthy()
-    expect(screen.getByText('Find the target. Blend in.')).toBeTruthy()
+    // Feedback ticket 03, Scenario 3: the role subtitle replaces the items guidance.
+    const guidance = screen.getByText('Guess the target word')
+    expect(screen.queryByText('Tap to select target')).toBeNull()
     expect(screen.queryByText('Target')).toBeNull()
-    const guidance = screen.getByText('Tap to select target')
+    // The list keeps its name for screen readers, without a visible heading.
     const list = screen.getByRole('radiogroup', { name: 'Items' })
     expect(guidance.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -198,6 +203,22 @@ describe('both roles', () => {
     expect(orderRows()[3]!.className).toContain('is-selected')
     expect(screen.queryByRole('button', { name: 'End clues' })).toBeNull()
   })
+
+  // Feedback tickets 03 (Scenario 1), 04 (Scenarios 1 and 2) and 05 (Scenarios 1 and 2).
+  it.each(['clues', 'voting'] as const)(
+    'show only the role lines above the items, the Player order title and no join code, in %s',
+    (phase) => {
+      for (const role of ['insider', 'guesser'] as const) {
+        show(roundFor(role), { phase })
+        expect(screen.queryByRole('heading', { name: 'Items' })).toBeNull()
+        expect(screen.queryByText(/Target marked|Tap to select target/)).toBeNull()
+        expect(screen.getByRole('heading', { name: 'Player order' })).toBeTruthy()
+        expect(screen.queryByText(/speaking order/i)).toBeNull()
+        expect(screen.queryByText('0042')).toBeNull()
+        cleanup()
+      }
+    },
+  )
 
   // Scenario 28: the full label is in the page, free to wrap.
   it('show long item labels in full', () => {

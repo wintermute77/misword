@@ -48,10 +48,8 @@ export function RevealScreen({
         <h1 className="phase-pill type-kicker">
           {showing === 'results' ? `Round ${number} results` : `After round ${number}`}
         </h1>
-        <span className="status-actions">
-          <span className="type-body connection">{view.code}</span>
-          {menu}
-        </span>
+        {/* No session code: the owner opens it from the menu (feedback ticket 05). */}
+        <span className="status-actions">{menu}</span>
       </header>
 
       {showing === 'leaderboard' || !result ? (

@@ -40,7 +40,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
           </p>
           <h3 className="type-kicker">Each round</h3>
           <ol>
-            <li>In the speaking order shown, each player says one word linked to the target.</li>
+            <li>In the player order shown, each player says one word linked to the target.</li>
             <li>Insiders tap the player they think is the guesser.</li>
             <li>The guesser taps the item they think is the target.</li>
             <li>When the clues are done, everyone confirms their choice. Then all is revealed.</li>

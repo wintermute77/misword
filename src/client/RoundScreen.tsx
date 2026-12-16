@@ -21,9 +21,13 @@ type Pending = { revision: number } & (
   { kind: 'player'; id: string } | { kind: 'item'; index: number }
 )
 
+// The subtitle says what to do next, in plain words (feedback ticket 03).
 const ROLE_TEXT = {
-  insider: { title: 'You are an insider', aim: 'Conceal the target' },
-  guesser: { title: 'You are the guesser', aim: 'Find the target. Blend in.' },
+  insider: {
+    title: 'You are an insider',
+    aim: 'Think of a word that links to the highlighted target word',
+  },
+  guesser: { title: 'You are the guesser', aim: 'Guess the target word' },
 } as const
 
 export function RoundScreen({
@@ -42,7 +46,7 @@ export function RoundScreen({
 }) {
   const isInsider = round.role === 'insider'
   const isOwner = view.players.find((p) => p.id === view.you)?.isOwner ?? false
-  // Participants who left keep their row, labelled, so the speaking order stays whole (ticket 19).
+  // Participants who left keep their row, labelled, so the player order stays whole (ticket 19).
   const byId = new Map<string, { handle: string; icon: string }>(
     [...round.left, ...view.players].map((p) => [p.id, p]),
   )
@@ -109,10 +113,8 @@ export function RoundScreen({
         <span className="phase-pill type-kicker">
           Round {round.number} / {phaseLabel(view.phase)}
         </span>
-        <span className="status-actions">
-          <span className="type-body connection">{view.code}</span>
-          {menu}
-        </span>
+        {/* No session code during a round: the owner opens it from the menu (feedback ticket 05). */}
+        <span className="status-actions">{menu}</span>
       </header>
 
       <section className="role-text">
@@ -120,12 +122,9 @@ export function RoundScreen({
         <p className="type-body hint">{ROLE_TEXT[round.role].aim}</p>
       </section>
 
-      <ChoiceSection
-        id="items"
-        heading="Items"
-        guidance={isInsider ? 'Target marked' : 'Tap to select target'}
-        selectable={!isInsider}
-      >
+      {/* No heading or guidance for the items: the role subtitle above says what to do
+          (feedback ticket 03). Both roles lose the same lines, so role parity holds. */}
+      <ChoiceSection id="items" label="Items" selectable={!isInsider}>
         {round.items.map((item, index) => {
           const isTarget = round.targetIndex === index
           const selected = selectedItemIndex === index
@@ -146,8 +145,8 @@ export function RoundScreen({
       </ChoiceSection>
 
       <ChoiceSection
-        id="speaking-order"
-        heading="Speaking order"
+        id="player-order"
+        heading="Player order"
         guidance={isInsider ? 'Tap to select suspect' : ''}
         selectable={isInsider}
       >
@@ -227,30 +226,33 @@ export function RoundScreen({
   )
 }
 
-// A heading, a guidance line (kept even when empty) and a list that is a group of options only
-// when the player can choose from it (Scenario 32).
+// A list that is a group of options only when the player can choose from it (Scenario 32). With
+// a heading, it also has a guidance line, kept even when empty. Without one, `label` names the
+// group for screen readers.
 function ChoiceSection({
   id,
-  heading,
-  guidance,
   selectable,
   children,
+  ...text
 }: {
   id: string
-  heading: string
-  guidance: string
   selectable: boolean
   children: ReactNode
-}) {
+} & ({ heading: string; guidance: string } | { label: string })) {
   return (
     <section className="choice-section">
-      <h2 id={`${id}-heading`} className="type-kicker">
-        {heading}
-      </h2>
-      <p className="choice-guidance type-body hint">{guidance}</p>
+      {'heading' in text && (
+        <>
+          <h2 id={`${id}-heading`} className="type-kicker">
+            {text.heading}
+          </h2>
+          <p className="choice-guidance type-body hint">{text.guidance}</p>
+        </>
+      )}
       <div
         role={selectable ? 'radiogroup' : undefined}
-        aria-labelledby={selectable ? `${id}-heading` : undefined}
+        aria-labelledby={selectable && 'heading' in text ? `${id}-heading` : undefined}
+        aria-label={selectable && 'label' in text ? text.label : undefined}
       >
         <ol className="choice-list">{children}</ol>
       </div>
