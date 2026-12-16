@@ -11,7 +11,7 @@ Phase: 5 Refinement
 | 04 | 04-join-a-session-by-session-code-or-session-url | User Story | 01 | Join a session: by four-digit code (WF-02) or invitation link; inline errors for invalid, expired or ended codes; resume instead of joining twice | done | |
 | 05 | 05-show-the-session-lobby-with-players-invite-links-and-round-start | User Story | 01 | Session lobby: live player list, Copy link and Share link, session owner marker (WF-03A, WF-03B); start enabled only with at least three eligible players | done | |
 | 06 | 06-edit-player-handle-and-icon-from-the-identity-sheet | User Story | 01 | Edit player identity: identity sheet for handle and icon; case-insensitive handle uniqueness (WF-04) | done | |
-| 07 | 07-round-gameplay | Epic |  | Round gameplay (working name): groups tickets 08–15 | created | |
+| 07 | 07-round-gameplay | Epic |  | Round gameplay (working name): groups tickets 08–15 | done | |
 | 08 | 08-set-up-each-round-with-an-item-set-target-item-and-speaking-order | User Story | 07 | Item sets and round set-up: curated item-set collection, no repeats until all used; random target; random speaking order | done | |
 | 09 | 09-select-the-guesser-for-each-round-using-weighted-random-selection | User Story | 07 | Weighted guesser selection: weighting formula, voting modifier, selection history | done | |
 | 10 | 10-start-a-round-with-a-countdown-for-all-participating-players | User Story | 07 | Start a round and countdown: session owner starts round, participating players frozen; server-deadline countdown; no round secrets before it ends (WF-05) | done | |
@@ -19,7 +19,7 @@ Phase: 5 Refinement
 | 12 | 12-confirm-votes-and-guesses-and-close-voting-when-all-have-confirmed | User Story | 07 | Voting and confirmation: confirm and lock vote or guess; voting closes automatically when all confirmed (WF-07A, WF-07B, WF-07C) | done | |
 | 13 | 13-score-each-round-and-reveal-the-target-guesser-and-votes | User Story | 07 | Scoring and round reveal: scoring rules, automatic void with fewer than two valid insider votes, reveal screen (WF-08A) | done | |
 | 14 | 14-show-the-leaderboard-and-inter-round-controls-between-rounds | User Story | 07 | Leaderboard and inter-round controls: round change and running total, shared ranks; session owner next round or back to lobby (WF-08B) | done | |
-| 15 | 15-let-players-who-join-during-a-round-wait-for-the-next-round | User Story | 07 | Waiting players: late-join screen, no secrets, take part from next round (WF-09) | in review | |
+| 15 | 15-let-players-who-join-during-a-round-wait-for-the-next-round | User Story | 07 | Waiting players: late-join screen, no secrets, take part from next round (WF-09) | done | |
 | 16 | 16-session-control-and-recovery | Epic |  | Session control and recovery (working name): groups tickets 17–21 | in refinement | |
 | 17 | 17-show-a-phase-aware-overflow-menu-and-confirm-irreversible-actions | User Story | 16 | Overflow menu and confirmation dialogs: phase- and ownership-dependent menu, confirmation pattern, How to play view (WF-11, WF-12) | in refinement | |
 | 18 | 18-close-voting-early-and-void-rounds-in-progress-or-just-revealed | User Story | 16 | Close voting early and void a round: post-reveal void reverses scores and selection history exactly once | in refinement | |
