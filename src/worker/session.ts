@@ -110,10 +110,8 @@ export class Session extends DurableObject<Env> {
       if (repeat) return repeat
 
       const playerId = crypto.randomUUID()
-      const identity = generateIdentity(
-        Math.random,
-        current.players.map((p) => p.handle),
-      )
+      // Every player, departed ones included, so their words stay in use (feedback ticket 06).
+      const identity = generateIdentity(Math.random, current.players)
       const added = addPlayer(current, { id: playerId, ...identity }, Date.now())
       if (!added.ok) return added
       const issued = await this.issue(added.state, requestId, playerId)

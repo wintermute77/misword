@@ -59,19 +59,78 @@ describe('generateIdentity', () => {
     expect(animal?.emoji).toBe(icon)
   })
 
+  // Every generated pair, as players whose icons match their handles.
+  const everyPair = () =>
+    ADJECTIVES.flatMap((adj) => ANIMALS.map((a) => ({ handle: `${adj} ${a.name}`, icon: a.emoji })))
+
   it('never repeats a taken handle, ignoring case, even when nearly all are taken', () => {
-    const all = ADJECTIVES.flatMap((adj) => ANIMALS.map((a) => `${adj} ${a.name}`))
+    const all = everyPair()
     const free = all.pop()!
     const identity = generateIdentity(
       seeded(2),
-      all.map((h) => h.toUpperCase()),
+      all.map((p) => ({ ...p, handle: p.handle.toUpperCase() })),
     )
-    expect(identity.handle).toBe(free)
+    expect(identity.handle).toBe(free.handle)
   })
 
   it('throws when every handle is taken', () => {
-    const all = ADJECTIVES.flatMap((adj) => ANIMALS.map((a) => `${adj} ${a.name}`))
-    expect(() => generateIdentity(seeded(3), all)).toThrow()
+    expect(() => generateIdentity(seeded(3), everyPair())).toThrow()
+  })
+
+  // Feedback ticket 06: generated handles avoid words already in use in the session.
+  const wordsOf = (handle: string) => handle.split(' ')
+
+  it('avoids every adjective and animal already in use (Scenarios 1 and 2)', () => {
+    const players = [
+      { handle: 'Bemused Panda', icon: '🐼' },
+      { handle: 'Curious Fox', icon: '🦊' },
+      { handle: 'Dapper Owl', icon: '🦉' },
+    ]
+    for (let seed = 1; seed <= 200; seed++) {
+      const [adjective, animal] = wordsOf(generateIdentity(seeded(seed), players).handle)
+      expect(['Bemused', 'Curious', 'Dapper']).not.toContain(adjective)
+      expect(['Panda', 'Fox', 'Owl']).not.toContain(animal)
+    }
+  })
+
+  it('treats words in a chosen handle as in use, ignoring case', () => {
+    const players = [{ handle: 'the sleepy otter', icon: '🦦' }]
+    for (let seed = 1; seed <= 200; seed++) {
+      const [adjective, animal] = wordsOf(generateIdentity(seeded(seed), players).handle)
+      expect(adjective).not.toBe('Sleepy')
+      expect(animal).not.toBe('Otter')
+    }
+  })
+
+  it("avoids the animal of a renamed player's icon (Scenario 4)", () => {
+    const players = [{ handle: 'Dave', icon: '🐸' }]
+    for (let seed = 1; seed <= 200; seed++) {
+      expect(generateIdentity(seeded(seed), players).icon).not.toBe('🐸')
+    }
+  })
+
+  it('repeats words only from a list with none left unused (Scenario 5)', () => {
+    // Every animal is in use, but only the first adjective.
+    const players = ANIMALS.map((a, i) => ({
+      handle: i === 0 ? `${ADJECTIVES[0]} ${a.name}` : a.name,
+      icon: a.emoji,
+    }))
+    for (let seed = 1; seed <= 200; seed++) {
+      const [adjective] = wordsOf(generateIdentity(seeded(seed), players).handle)
+      expect(adjective).not.toBe(ADJECTIVES[0])
+    }
+  })
+
+  it('still generates a handle when both lists are used up (Scenario 5)', () => {
+    const players = [
+      ...ADJECTIVES.map((adj, i) => ({
+        handle: `${adj} ${ANIMALS[i]!.name}`,
+        icon: ANIMALS[i]!.emoji,
+      })),
+      ...ANIMALS.slice(ADJECTIVES.length).map((a) => ({ handle: a.name, icon: a.emoji })),
+    ]
+    const identity = generateIdentity(seeded(4), players)
+    expect(players.map((p) => p.handle)).not.toContain(identity.handle)
   })
 })
 
@@ -316,6 +375,11 @@ describe('updateIdentity (ticket 06)', () => {
     expect(result.state.players[0]).toMatchObject({ handle: 'Night Owl', icon: '🦉' })
     expect(result.state.revision).toBe(1)
     expect(result.state.players[1]).toEqual(base().players[1])
+  })
+
+  // Feedback ticket 06, Scenario 6: only generated handles avoid words in use.
+  it('accepts a chosen handle that reuses an adjective and an animal in use', () => {
+    expect(change('Bemused Fox', '🐼', 'p2').ok).toBe(true)
   })
 
   // Scenarios 2 and 3.
