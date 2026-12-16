@@ -17,6 +17,7 @@ import {
   endClues,
   endCountdown,
   nextDeadline,
+  expiresAt,
   startRound,
   updateIdentity,
   connect,
@@ -80,7 +81,14 @@ describe('session state', () => {
     expect(state.phase).toBe('lobby')
     expect(state.ownerId).toBe('p1')
     expect(state.players).toEqual([
-      { ...owner, score: 0, joinedAt: 1000, membership: 'active', guesserCount: 0 },
+      {
+        ...owner,
+        score: 0,
+        joinedAt: 1000,
+        membership: 'active',
+        guesserCount: 0,
+        awaySince: null,
+      },
     ])
   })
 
@@ -116,6 +124,7 @@ describe('addPlayer (ticket 04)', () => {
       score: 0,
       joinedAt: 2000,
       guesserCount: 0,
+      awaySince: null,
       membership: 'active',
     })
   })
@@ -179,6 +188,7 @@ describe('projectFor', () => {
           score: 0,
           joinedAt: 2,
           guesserCount: 0,
+          awaySince: null,
           membership: 'waiting',
         },
         {
@@ -188,6 +198,7 @@ describe('projectFor', () => {
           score: 4,
           joinedAt: 3,
           guesserCount: 0,
+          awaySince: null,
           membership: 'departed',
         },
       ],
@@ -279,6 +290,7 @@ describe('updateIdentity (ticket 06)', () => {
           score: 0,
           joinedAt: 2,
           guesserCount: 0,
+          awaySince: null,
           membership: 'active',
         },
         {
@@ -288,6 +300,7 @@ describe('updateIdentity (ticket 06)', () => {
           score: 0,
           joinedAt: 3,
           guesserCount: 0,
+          awaySince: null,
           membership: 'waiting',
         },
       ],
@@ -373,7 +386,16 @@ describe('round set-up at start (ticket 08)', () => {
         ...state,
         players: [
           ...state.players,
-          { id, handle: id, icon: '🦊', score: 0, joinedAt: 1, membership, guesserCount: 0 },
+          {
+            id,
+            handle: id,
+            icon: '🦊',
+            score: 0,
+            joinedAt: 1,
+            membership,
+            guesserCount: 0,
+            awaySince: null,
+          },
         ],
       }
     }
@@ -468,8 +490,9 @@ describe('ending the countdown (ticket 10)', () => {
 
   it('asks for an alarm at the countdown deadline, and none otherwise', () => {
     const state = started()
-    expect(nextDeadline(state)).toBe(COUNTDOWN_MS)
-    expect(nextDeadline(fresh())).toBeNull()
+    expect(nextDeadline(state, 0)).toBe(COUNTDOWN_MS)
+    // Otherwise only the session's expiry is pending (ticket 21).
+    expect(nextDeadline(fresh(), 0)).toBe(expiresAt(fresh()))
   })
 
   // Scenario 8.
@@ -482,7 +505,7 @@ describe('ending the countdown (ticket 10)', () => {
       revision: state.revision + 1,
     })
     expect(next.usedItemSetIds).toEqual([state.round!.itemSetId])
-    expect(nextDeadline(next)).toBeNull()
+    expect(nextDeadline(next, deadline(state))).toBe(expiresAt(next))
   })
 
   it('does nothing before the deadline, or a second time', () => {

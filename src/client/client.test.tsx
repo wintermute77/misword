@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
+import { CLOSE_INVALID_CREDENTIAL, CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
 import { App } from './App.tsx'
 import { loadCredential, saveCredential } from './credentials.ts'
 import { JOIN_MESSAGES } from './join-messages.ts'
@@ -662,6 +662,40 @@ describe('Late-joiner screen (ticket 15)', () => {
     expect(screen.getByText('Grumpy Tiger wins!')).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe('Session complete')
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
+  })
+
+  // Ticket 21, Scenarios 17, 18 and 24: a lost connection covers the last screen with the banner,
+  // and the next snapshot removes it.
+  it('shows the reconnecting banner over the last screen until the connection is back', async () => {
+    const server = fakeServer(snapshotFor('p2', { actions: ['howToPlay', 'leaveSession'] }))
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: "You're in!" })).toBeTruthy()
+    server.close(1006)
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe('Connection lost. Reconnecting...')
+    expect(screen.getByRole('dialog', { name: 'Connection' })).toBeTruthy()
+    // The last screen stays visible behind it.
+    expect(screen.getByText('Misword / 0042')).toBeTruthy()
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Connection' })).toBeNull())
+    expect(screen.getByRole('heading', { name: "You're in!" })).toBeTruthy()
+  })
+
+  // Ticket 21, Scenarios 21 and 22.
+  it('returns to the landing screen with a notice when the credential is refused', async () => {
+    const server = fakeServer(snapshotFor('p2'))
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: "You're in!" })).toBeTruthy()
+    server.close(CLOSE_INVALID_CREDENTIAL)
+    expect(await screen.findByRole('button', { name: 'Start a session' })).toBeTruthy()
+    expect(location.pathname).toBe('/')
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This session has ended or expired. Start or join a new session.',
+    )
+    expect(loadCredential('abc123')).toBeNull()
   })
 
   // Scenarios 8–13: the WF-09 wording, Edit identity and Leave session.

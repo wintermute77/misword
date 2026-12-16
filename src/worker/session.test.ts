@@ -88,11 +88,17 @@ describe('Session sockets', () => {
     expect(after.players[0]?.connected).toBe(true)
   })
 
+  // Closed as an invalid credential, which a browser can see (ticket 21, Scenario 21).
   it('rejects a socket for a session that does not exist', async () => {
     const res = await SELF.fetch(`${BASE}/api/sessions/not-a-session/ws`, {
       headers: { Upgrade: 'websocket' },
     })
-    expect(res.status).toBe(404)
+    expect(res.status).toBe(101)
+    const closed = new Promise<number>((resolve) =>
+      res.webSocket!.addEventListener('close', (event) => resolve(event.code)),
+    )
+    res.webSocket!.accept()
+    expect(await closed).toBe(CLOSE_INVALID_CREDENTIAL)
   })
 })
 

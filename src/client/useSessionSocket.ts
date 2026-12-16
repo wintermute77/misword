@@ -43,6 +43,8 @@ export function useSessionSocket(sessionId: string, credential: string) {
   const [clockOffset, setClockOffset] = useState(0)
   const live = useRef<WebSocket | null>(null)
   const pending = useRef(new Map<string, (result: RequestResult) => void>())
+  // Starts a fresh set of attempts at once (ticket 21). Set by the effect below.
+  const reconnectNow = useRef<() => void>(() => {})
 
   useEffect(() => {
     let socket: WebSocket | null = null
@@ -115,6 +117,8 @@ export function useSessionSocket(sessionId: string, credential: string) {
       ws.addEventListener('close', (event) => {
         clearTimers()
         if (socket !== ws) return
+        // No reply can arrive on a closed socket, so no button waits on one (Scenario 18).
+        for (const settle of [...pending.current.values()]) settle({ ok: false, reason: 'network' })
         if (event.code === CLOSE_INVALID_CREDENTIAL || event.code === CLOSE_LEFT) {
           stopped = true
           setStatus(event.code === CLOSE_LEFT ? 'left' : 'rejected')
@@ -124,10 +128,27 @@ export function useSessionSocket(sessionId: string, credential: string) {
       })
     }
 
+    // A fresh set of attempts, for Retry and when the phone comes back to the page or regains its
+    // network. A locked phone is the usual reason for a lost connection.
+    reconnectNow.current = () => {
+      if (stopped || (socket && socket.readyState <= WebSocket.OPEN)) return
+      clearTimeout(retryTimer)
+      attempt = 0
+      setStatus('reconnecting')
+      open()
+    }
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') reconnectNow.current()
+    }
+    document.addEventListener('visibilitychange', onReturn)
+    window.addEventListener('online', onReturn)
+
     open()
     return () => {
       stopped = true
       clearTimers()
+      document.removeEventListener('visibilitychange', onReturn)
+      window.removeEventListener('online', onReturn)
       socket?.close()
     }
   }, [sessionId, credential])
@@ -156,5 +177,7 @@ export function useSessionSocket(sessionId: string, credential: string) {
     [send],
   )
 
-  return { view, status, send, request, clockOffset }
+  const retry = useCallback(() => reconnectNow.current(), [])
+
+  return { view, status, send, request, clockOffset, retry }
 }

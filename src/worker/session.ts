@@ -15,8 +15,10 @@ import {
   leaveSession,
   returnToLobby,
   endCountdown,
+  expiresAt,
   nextDeadline,
-  settleOwnership,
+  settle,
+  touch,
   startRound,
   transferOwnership,
   voidRound,
@@ -124,7 +126,9 @@ export class Session extends DurableObject<Env> {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('Expected a WebSocket upgrade', { status: 426 })
     }
-    if (!(await this.load())) return new Response('Session not found', { status: 404 })
+    // A socket to a session that has expired is still accepted: its hello is then refused with
+    // CLOSE_INVALID_CREDENTIAL, which a browser can see. A refused upgrade looks like a network
+    // failure, so the client would keep retrying (ticket 21, Scenario 21).
 
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
@@ -301,6 +305,8 @@ export class Session extends DurableObject<Env> {
       [REQUESTS_KEY]: requests,
       [PENDING_KEY]: pending,
     })
+    // A session nobody ever connects to still expires (ticket 21).
+    await this.scheduleAlarm(state, Date.now())
     return { sessionId: state.sessionId, code: state.code, playerId, credential }
   }
 
@@ -335,38 +341,51 @@ export class Session extends DurableObject<Env> {
       await this.ctx.storage.put(PENDING_KEY, pending)
     }
     // The first player back after the session owner left alone takes over (ticket 19).
-    const connected = connect(current, { connectionId: attachment.connectionId, playerId })
-    await this.update(settleOwnership(connected, Date.now()))
+    await this.update(connect(current, { connectionId: attachment.connectionId, playerId }))
   }
 
   private async dropSocket(ws: WebSocket): Promise<void> {
     const attachment = ws.deserializeAttachment() as SocketAttachment | null
     const current = await this.load()
     if (!attachment?.playerId || !current) return
-    const now = Date.now()
-    await this.update(settleOwnership(disconnect(current, attachment.connectionId, now), now))
+    await this.update(disconnect(current, attachment.connectionId, Date.now()))
   }
 
-  // Ends the countdown at its deadline (ticket 10), and passes ownership on once a disconnected
-  // session owner's grace period is over (ticket 19). Safe to run late, early or twice.
+  // Runs every deadline: the countdown (ticket 10), the owner's grace period (ticket 19), the
+  // 2-minute rule for players away during a round, and expiry (ticket 21). Safe to run late,
+  // early or twice.
   async alarm(): Promise<void> {
     const current = await this.load()
     if (!current) return
     const now = Date.now()
-    const next = settleOwnership(endCountdown(current, now), now)
-    if (next === current) await this.scheduleAlarm(current)
+    if (now >= expiresAt(current)) return this.expire(current)
+    const next = settle(endCountdown(current, now), now)
+    if (next === current) await this.scheduleAlarm(current, now)
     else await this.update(next)
   }
 
-  private async update(next: SessionState): Promise<void> {
+  // Every change goes through here. Settling first acts on any deadline the change has made due,
+  // such as voting no longer waiting on a player who is gone (ticket 21).
+  private async update(changed: SessionState): Promise<void> {
+    const now = Date.now()
+    const next = touch(settle(endCountdown(changed, now), now), now)
     await this.ctx.storage.put(STATE_KEY, next)
-    await this.scheduleAlarm(next)
+    await this.scheduleAlarm(next, now)
     this.broadcast(next)
   }
 
+  // Expiry (ticket 21, Scenarios 10, 12 and 13): the sockets close, the code is freed, and all of
+  // the session's storage goes, credentials included, so no credential can resume it.
+  private async expire(state: SessionState): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) ws.close(CLOSE_INVALID_CREDENTIAL, 'Session expired')
+    await registryFor(this.env).release(state.code, state.sessionId)
+    await this.ctx.storage.deleteAlarm()
+    await this.ctx.storage.deleteAll()
+  }
+
   // An object has one alarm, so it is always set for the earliest pending deadline (ADR 4).
-  private async scheduleAlarm(state: SessionState): Promise<void> {
-    const deadline = nextDeadline(state)
+  private async scheduleAlarm(state: SessionState, now: number): Promise<void> {
+    const deadline = nextDeadline(state, now)
     const current = await this.ctx.storage.getAlarm()
     if (deadline === current) return
     if (deadline === null) await this.ctx.storage.deleteAlarm()
@@ -400,6 +419,7 @@ export class Session extends DurableObject<Env> {
   private async load(): Promise<SessionState | undefined> {
     // Sessions saved before ticket 05 have no round fields.
     const stored = await this.ctx.storage.get<Partial<SessionState>>(STATE_KEY)
+    const legacy = (stored ?? {}) as { ownerAwaySince?: number | null }
     return (
       stored &&
       ({
@@ -407,12 +427,19 @@ export class Session extends DurableObject<Env> {
         countdownEndsAt: null,
         usedItemSetIds: [],
         boostedPlayerIds: [],
-        ownerAwaySince: null,
         roundsScored: 0,
+        lastActivityAt: Date.now(),
+        endedAt: null,
         ...stored,
         // Rounds saved before ticket 11 have no choices.
         round: stored.round ? loadRound(stored.round) : null,
-        players: (stored.players ?? []).map((p) => ({ ...p, guesserCount: p.guesserCount ?? 0 })),
+        // Sessions saved before ticket 21 kept only the owner's away time.
+        players: (stored.players ?? []).map((p) => ({
+          ...p,
+          guesserCount: p.guesserCount ?? 0,
+          awaySince:
+            p.awaySince ?? (p.id === stored.ownerId ? (legacy.ownerAwaySince ?? null) : null),
+        })),
       } as SessionState)
     )
   }

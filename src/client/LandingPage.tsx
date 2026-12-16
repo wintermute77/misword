@@ -3,13 +3,15 @@ import { sessionPath } from '../shared/protocol.ts'
 import { createSession } from './api.ts'
 import { saveCredential } from './credentials.ts'
 import { HowToPlay } from './HowToPlay.tsx'
-import { navigate } from './routing.ts'
+import { landingNotice, navigate } from './routing.ts'
 
 // WF-01. Start a session goes straight to the lobby, with no intermediate screen.
 export function LandingPage() {
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  // Why the player is here, when a stored session couldn't be resumed (ticket 21).
+  const [notice] = useState(landingNotice)
   const helpLink = useRef<HTMLButtonElement>(null)
   // One ID per attempt to start, reused on retry, so the server never creates two sessions
   // for one intent (Scenario 6).
@@ -45,6 +47,11 @@ export function LandingPage() {
         <h1 className="type-masthead">Misword</h1>
         <p className="type-body tagline">Think fast. Blend in.</p>
       </div>
+      {notice && (
+        <p role="alert" className="type-body landing-notice">
+          {notice}
+        </p>
+      )}
       <div className="landing-actions">
         <button className="btn-primary" onClick={start} disabled={pending}>
           {pending ? 'Starting…' : 'Start a session'}

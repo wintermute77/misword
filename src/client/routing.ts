@@ -20,7 +20,14 @@ export function usePathname(): string {
   return useSyncExternalStore(subscribe, () => location.pathname)
 }
 
-export function navigate(path: string): void {
-  history.pushState(null, '', path)
+export const SESSION_GONE_TEXT = 'This session has ended or expired. Start or join a new session.'
+
+// The notice passed to the landing screen by navigate(), if any.
+export const landingNotice = (): string | null =>
+  (history.state as { notice?: string } | null)?.notice ?? null
+
+// `state` carries a notice for the next screen, such as why a session couldn't be resumed.
+export function navigate(path: string, state: unknown = null): void {
+  history.pushState(state, '', path)
   window.dispatchEvent(new PopStateEvent('popstate'))
 }

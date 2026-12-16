@@ -10,15 +10,19 @@ export const OWNER_VOIDED_AFTER_TEXT =
 // a waiting player.
 export const DEPARTURE_VOIDED_TEXT =
   'A player left, so this round has been voided. No points were awarded.'
+// Ticket 21: the guesser's connection was lost for 2 minutes during the round.
+export const DISCONNECTION_VOIDED_TEXT =
+  'A player lost their connection, so this round has been voided. No points were awarded.'
 
 // The notice for a voided result. A result that still holds its items was voided after it was
 // shown (ticket 18).
 export function voidedText(result: {
-  voidedBy: 'votes' | 'owner' | 'departure' | null
+  voidedBy: 'votes' | 'owner' | 'departure' | 'disconnection' | null
   items: unknown
 }) {
   if (result.voidedBy === 'votes') return VOIDED_TEXT
   if (result.voidedBy === 'departure') return DEPARTURE_VOIDED_TEXT
+  if (result.voidedBy === 'disconnection') return DISCONNECTION_VOIDED_TEXT
   if (result.voidedBy === 'owner') {
     return result.items === null ? OWNER_VOIDED_TEXT : OWNER_VOIDED_AFTER_TEXT
   }
