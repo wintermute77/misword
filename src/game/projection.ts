@@ -17,7 +17,7 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
     roundNumber: state.roundNumber,
     inRound: isParticipant(state, viewerId),
     round: roundFor(state, viewerId),
-    result: resultFor(state),
+    result: resultFor(state, viewerId),
     leaderboard: state.phase === 'interRound' ? leaderboardFor(state) : null,
     countdownEndsAt: state.countdownEndsAt,
     // Departed players leave the lobby list (ticket 05, Scenario 1). They stay in the state for
@@ -61,12 +61,14 @@ function roundFor(state: SessionState, viewerId: string): RoundView | null {
   }
 }
 
-// The reveal (ticket 13). Once voting has closed, everyone in the session gets the same result:
-// nothing in a scored round is secret any more. A voided round keeps its secrets: no target,
+// The reveal (ticket 13). Once voting has closed, every participant gets the same result. A voided round keeps its secrets: no target,
 // guesser, guess or vote, for anyone (Scenarios 16 and 25).
-function resultFor(state: SessionState): ResultView | null {
+function resultFor(state: SessionState, viewerId: string): ResultView | null {
   const round = state.round
   if (state.phase !== 'interRound' || !round) return null
+  // Only the round's participants see its results; everyone else gets the leaderboard alone
+  // (ticket 15, Scenario 16).
+  if (!round.participants.includes(viewerId)) return null
   const score = scoreRound(round)
   // Highest points first; ties keep the speaking order.
   const rows = round.speakingOrder

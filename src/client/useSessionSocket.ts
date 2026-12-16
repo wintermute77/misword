@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CLOSE_INVALID_CREDENTIAL,
+  CLOSE_LEFT,
   PING,
   PONG,
   ServerMessage,
@@ -11,8 +12,10 @@ import {
 import { nextReconnectDelay } from './reconnect.ts'
 import { applySnapshot } from './snapshot.ts'
 
-// UI spec §3's Connection states, plus 'rejected' when the server refuses the credential.
-export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'rejected'
+// UI spec §3's Connection states, plus 'rejected' when the server refuses the credential, and
+// 'left' when the player has left the session (ticket 15).
+export type ConnectionStatus =
+  'connecting' | 'connected' | 'reconnecting' | 'failed' | 'rejected' | 'left'
 
 // How long to wait for the reply to a request before treating it as failed (ticket 06).
 export const REQUEST_TIMEOUT_MS = 5000
@@ -112,9 +115,9 @@ export function useSessionSocket(sessionId: string, credential: string) {
       ws.addEventListener('close', (event) => {
         clearTimers()
         if (socket !== ws) return
-        if (event.code === CLOSE_INVALID_CREDENTIAL) {
+        if (event.code === CLOSE_INVALID_CREDENTIAL || event.code === CLOSE_LEFT) {
           stopped = true
-          setStatus('rejected')
+          setStatus(event.code === CLOSE_LEFT ? 'left' : 'rejected')
           return
         }
         scheduleReconnect()

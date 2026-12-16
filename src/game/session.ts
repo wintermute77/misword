@@ -400,3 +400,30 @@ export function returnToLobby(
   if (state.phase !== 'interRound') return { ok: false, reason: 'wrong-phase' }
   return { ok: true, state: { ...state, phase: 'lobby', revision: state.revision + 1 } }
 }
+
+export type LeaveRefusal = 'departed' | 'owner' | 'in-round'
+
+// A player leaves the session (ticket 15, minimal). They become departed: they stay on the
+// leaderboard, but leave the player list, and their connections are dropped. Until ticket 19
+// adds ownership transfer and leaving mid-round, the session owner and the players taking part
+// in a round in progress can't leave.
+export function leaveSession(
+  state: SessionState,
+  playerId: string,
+): { ok: true; state: SessionState } | { ok: false; reason: LeaveRefusal } {
+  const player = state.players.find((p) => p.id === playerId)
+  if (!player || player.membership === 'departed') return { ok: false, reason: 'departed' }
+  if (playerId === state.ownerId) return { ok: false, reason: 'owner' }
+  if (isParticipant(state, playerId)) return { ok: false, reason: 'in-round' }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      revision: state.revision + 1,
+      players: state.players.map((p) =>
+        p.id === playerId ? { ...p, membership: 'departed' as const } : p,
+      ),
+      connections: state.connections.filter((c) => c.playerId !== playerId),
+    },
+  }
+}

@@ -10,6 +10,7 @@ import {
   confirmChoice,
   disconnect,
   endClues,
+  leaveSession,
   returnToLobby,
   endCountdown,
   nextDeadline,
@@ -19,6 +20,7 @@ import {
 } from '../game/session.ts'
 import {
   CLOSE_INVALID_CREDENTIAL,
+  CLOSE_LEFT,
   ClientMessage,
   PING,
   PONG,
@@ -188,6 +190,26 @@ export class Session extends DurableObject<Env> {
       }
       // The snapshot goes first, so the choice shows as locked when the reply arrives.
       this.send(ws, { type: 'accepted', requestId })
+      return
+    }
+    if (parsed.type === 'leaveSession') {
+      const result = leaveSession(current, playerId)
+      if (!result.ok) {
+        this.reject(ws, current, playerId, parsed.type, result.reason)
+        return
+      }
+      // The credential stops working, so the player can't come back as themselves.
+      const credentials = await this.getMap(CREDENTIALS_KEY)
+      const pending = await this.getMap(PENDING_KEY)
+      for (const [hash, id] of Object.entries(credentials))
+        if (id === playerId) delete credentials[hash]
+      delete pending[playerId]
+      await this.ctx.storage.put({ [CREDENTIALS_KEY]: credentials, [PENDING_KEY]: pending })
+      await this.update(result.state)
+      for (const socket of this.ctx.getWebSockets()) {
+        const attachment = socket.deserializeAttachment() as SocketAttachment | null
+        if (attachment?.playerId === playerId) socket.close(CLOSE_LEFT, 'Left the session')
+      }
       return
     }
     if (parsed.type === 'returnToLobby') {
