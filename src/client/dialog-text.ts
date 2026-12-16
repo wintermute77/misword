@@ -3,6 +3,7 @@ import type { MenuAction } from '../shared/protocol.ts'
 // The overflow menu's labels, in the menu's words (ticket 17, WF-11).
 export const MENU_LABELS: Record<MenuAction, string> = {
   howToPlay: 'How to play',
+  showJoinCode: 'Show join code',
   transferOwnership: 'Transfer ownership',
   leaveSession: 'Leave session',
   endSession: 'End session',
@@ -12,7 +13,11 @@ export const MENU_LABELS: Record<MenuAction, string> = {
 }
 
 // The actions that run at once, with no confirmation (Scenario 14).
-export const UNCONFIRMED: ReadonlySet<MenuAction> = new Set(['howToPlay', 'returnToLobby'])
+export const UNCONFIRMED: ReadonlySet<MenuAction> = new Set([
+  'howToPlay',
+  'showJoinCode',
+  'returnToLobby',
+])
 
 export const NO_LONGER_AVAILABLE = 'This action is no longer available.'
 

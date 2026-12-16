@@ -7,6 +7,7 @@ import type { SessionState } from './session.ts'
 // view carries their list, so the menu and the server can't disagree.
 
 const OWNER_ONLY: ReadonlySet<MenuAction> = new Set([
+  'showJoinCode',
   'transferOwnership',
   'endSession',
   'returnToLobby',
@@ -19,6 +20,9 @@ function allowedInPhase(state: SessionState, action: MenuAction): boolean {
     case 'howToPlay':
     case 'leaveSession':
       return true
+    case 'showJoinCode':
+      // Not in the lobby, which shows the code on screen (feedback ticket 05).
+      return ['countdown', 'clues', 'voting', 'interRound'].includes(state.phase)
     case 'transferOwnership':
     case 'endSession':
       return state.phase === 'lobby' || state.phase === 'interRound'

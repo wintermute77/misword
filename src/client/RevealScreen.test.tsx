@@ -102,6 +102,14 @@ describe('scored round', () => {
     expect(screen.getByText('Guessed Fortress / incorrect')).toBeTruthy()
   })
 
+  // Feedback ticket 05, Scenario 2: no join code on the results or the leaderboard.
+  it('shows no join code on the results or the leaderboard', () => {
+    show(SCORED)
+    expect(screen.queryByText('0042')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'View leaderboard' }))
+    expect(screen.queryByText('0042')).toBeNull()
+  })
+
   it('says when the guess was correct', () => {
     show({ ...SCORED, guess: 0 })
     expect(screen.getByText('Guessed Castle / correct')).toBeTruthy()

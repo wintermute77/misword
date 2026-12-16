@@ -472,13 +472,14 @@ label.choice-hit {
   margin: 0;
   accent-color: var(--color-accent-brass);
 }
-/* The target: text badge, weight and a left accent, distinct from a provisional choice. */
+/* The target: text badge, weight and a left accent, distinct from a provisional choice. Green,
+   as a helpful highlight rather than a warning (feedback tickets 07 and 08). */
 .choice-row.is-target {
-  background: var(--color-accent-oxblood-tint);
-  border-left-color: var(--color-accent-oxblood);
+  background: var(--color-accent-sage-tint);
+  border-left-color: var(--color-accent-sage);
 }
 .choice-row.is-target .choice-badge {
-  color: var(--color-accent-oxblood);
+  color: var(--color-accent-sage-text);
 }
 .choice-row.is-target .choice-label {
   font-weight: 700;
@@ -498,7 +499,7 @@ label.choice-hit {
   border-color: var(--color-accent-sage);
 }
 .choice-row.is-confirmed .choice-badge {
-  color: var(--color-accent-sage);
+  color: var(--color-accent-sage-text);
 }
 .choice-row.is-confirmed .choice-badge::after {
   content: ' ✓';

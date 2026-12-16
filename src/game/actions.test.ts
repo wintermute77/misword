@@ -76,17 +76,26 @@ describe('availableActions (ticket 17)', () => {
       'leaveSession',
       'endSession',
     ])
+    // Feedback ticket 05, Scenarios 3 and 5: Show join code for the session owner during a
+    // round and between rounds, never in the lobby, where the code is on screen.
     for (const state of [p.countdown, p.clues]) {
-      expect(availableActions(state, 'p1')).toEqual(['howToPlay', 'leaveSession', 'voidRound'])
+      expect(availableActions(state, 'p1')).toEqual([
+        'howToPlay',
+        'showJoinCode',
+        'leaveSession',
+        'voidRound',
+      ])
     }
     expect(availableActions(p.voting, 'p1')).toEqual([
       'howToPlay',
+      'showJoinCode',
       'leaveSession',
       'closeVotingEarly',
       'voidRound',
     ])
     expect(availableActions(p.interRound, 'p1')).toEqual([
       'howToPlay',
+      'showJoinCode',
       'transferOwnership',
       'leaveSession',
       'endSession',

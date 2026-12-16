@@ -14,10 +14,11 @@
   --color-border-strong: #221D1A;    /* Active / focused crisp framing */
 
   /* Semantic & Role Accents */
-  --color-accent-oxblood: #6E1E1B;   /* Secret Target highlight (Insiders) & Reveal target */
-  --color-accent-oxblood-tint: #F4E6E5; /* Subtle target card wash */
-  --color-accent-sage: #587260;      /* Primary confirmed actions, active speaker, +pts */
-  --color-accent-sage-tint: #E7EDE9; /* Subtle confirmed / positive wash */
+  --color-accent-oxblood: #6E1E1B;   /* Guesser's incorrect choice on the reveal */
+  --color-accent-oxblood-tint: #F4E6E5; /* Subtle incorrect-choice wash */
+  --color-accent-sage: #587260;      /* Target highlight, confirmed actions, active speaker, +pts */
+  --color-accent-sage-tint: #E7EDE9; /* Subtle confirmed / positive wash; target wash */
+  --color-accent-sage-text: #4F6756; /* Small sage text on the sage tint: 5.19:1, where sage is 4.43:1 */
   --color-accent-brass: #B88635;     /* Provisional selections, pending votes, owner badge */
   --color-accent-brass-tint: #F6EFE0; /* Subtle provisional selection wash */
   --color-accent-crimson: #9E2A2B;   /* Negative score (-1) & voided round alerts */

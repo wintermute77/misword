@@ -68,6 +68,7 @@ const choose = (label: string) => {
 
 const OWNER_INTER_ROUND: MenuAction[] = [
   'howToPlay',
+  'showJoinCode',
   'transferOwnership',
   'leaveSession',
   'endSession',
@@ -82,6 +83,7 @@ describe('overflow menu (ticket 17)', () => {
     fireEvent.click(more())
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'How to play',
+      'Show join code',
       'Transfer ownership',
       'Leave session',
       'End session',
@@ -144,7 +146,36 @@ describe('overflow menu (ticket 17)', () => {
     const dialog = screen.getByRole('dialog', { name: 'How to play' })
     for (const item of round.items) expect(dialog.textContent).not.toContain(item)
     expect(dialog.textContent).not.toMatch(/you are|your role|target is/i)
+    // Feedback ticket 04, Scenario 3.
+    expect(dialog.textContent).toContain('In the player order shown')
+    expect(dialog.textContent).not.toMatch(/speaking order/i)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(more())
+  })
+})
+
+describe('join code (feedback ticket 05)', () => {
+  // Scenarios 4, 6 and 7.
+  it('shows the code with its leading zeros, read digit by digit, and returns focus', () => {
+    const { send } = show(view(['howToPlay', 'showJoinCode', 'leaveSession'], { phase: 'clues' }))
+    choose('Show join code')
+    const dialog = screen.getByRole('dialog', { name: 'Join code' })
+    const code = within(dialog).getByText('0042').parentElement!
+    // What a screen reader reads: the spaced digits only.
+    expect(code.querySelector('[aria-hidden="true"]')!.textContent).toBe('0042')
+    expect(code.querySelector('.visually-hidden')!.textContent).toBe('0 0 4 2')
+    expect(document.activeElement).toBe(code)
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(more())
+  })
+
+  it('closes on Escape', () => {
+    show(view(['howToPlay', 'showJoinCode', 'leaveSession'], { phase: 'clues' }))
+    choose('Show join code')
+    fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(more())
   })

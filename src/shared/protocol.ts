@@ -9,6 +9,8 @@ export type SessionPhase = z.infer<typeof SessionPhase>
 // The overflow menu's actions, in the order the menu lists them (ticket 17).
 export const MENU_ACTIONS = [
   'howToPlay',
+  // Opens the session code for the session owner during a round (feedback ticket 05).
+  'showJoinCode',
   'transferOwnership',
   'leaveSession',
   'endSession',

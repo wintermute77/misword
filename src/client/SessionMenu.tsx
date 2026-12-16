@@ -3,12 +3,14 @@ import type { ClientMessage, MenuAction, SessionView } from '../shared/protocol.
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { CHOSEN_DISCONNECTED, UNCONFIRMED } from './dialog-text.ts'
 import { HowToPlay } from './HowToPlay.tsx'
+import { JoinCodeDialog } from './JoinCodeDialog.tsx'
 import { MenuButton } from './MenuButton.tsx'
 import { transferCandidates } from './transfer.ts'
 import { TransferChooser } from './TransferChooser.tsx'
 
 type Overlay =
   | { kind: 'howToPlay' }
+  | { kind: 'joinCode' }
   // targetId: the player chosen to become the session owner, for Transfer ownership.
   | { kind: 'confirm'; action: MenuAction; targetId?: string }
   | { kind: 'transfer'; notice: string | null }
@@ -85,6 +87,7 @@ export function useSessionMenu(
     setOpen(false)
     returnTo.current = button.current
     if (action === 'howToPlay') setOverlay({ kind: 'howToPlay' })
+    else if (action === 'showJoinCode') setOverlay({ kind: 'joinCode' })
     else if (action === 'transferOwnership') setOverlay({ kind: 'transfer', notice: null })
     else if (!UNCONFIRMED.has(action)) setOverlay({ kind: 'confirm', action })
     else if (view) {
@@ -112,6 +115,9 @@ export function useSessionMenu(
     overlays: (
       <>
         {overlay?.kind === 'howToPlay' && <HowToPlay onClose={close} />}
+        {overlay?.kind === 'joinCode' && view && (
+          <JoinCodeDialog code={view.code} onClose={close} />
+        )}
         {shown?.kind === 'transfer' && view && (
           <TransferChooser
             view={view}
