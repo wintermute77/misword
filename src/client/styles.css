@@ -484,6 +484,14 @@ label.choice-hit {
 .choice-row.is-target .choice-label {
   font-weight: 700;
 }
+/* The guesser's wrong choice on the results (feedback ticket 08): oxblood, 9.28:1 on its tint. */
+.choice-row.is-wrong-guess {
+  background: var(--color-accent-oxblood-tint);
+  border-left-color: var(--color-accent-oxblood);
+}
+.choice-row.is-wrong-guess .choice-badge {
+  color: var(--color-accent-oxblood);
+}
 /* A provisional choice: dashed brass border and a "Selected" badge. */
 .choice-row.is-selected {
   background: var(--color-accent-brass-tint);

@@ -29,6 +29,19 @@ export function voidedText(result: {
   return null
 }
 
+// The line under "<name> was the guesser" (feedback ticket 09, Scenarios 1–3). `guess` is the
+// item the guesser chose, or null if they made no guess.
+export function guessText(guess: string | null, correct: boolean): string {
+  if (guess === null) return 'They did not make a guess'
+  return `They ${correct ? 'correctly' : 'incorrectly'} guessed ${guess}`
+}
+
+// The votes line, counting correct votes (feedback ticket 09, Scenarios 4 and 5).
+export function votesText(correct: number, total: number): string {
+  const verbPhrase = (total: number) => (total === 1 ? 'vote was' : 'votes were')
+  return `${correct} of ${total} ${verbPhrase(total)} correct`
+}
+
 // Round points with a sign; negative points use a real minus sign (Scenario 22).
 export const formatPoints = (points: number) =>
   points > 0 ? `+${points}` : points < 0 ? `\u2212${-points}` : '0'

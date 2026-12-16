@@ -7,7 +7,7 @@ import type {
 } from '../shared/protocol.ts'
 import { Leaderboard } from './Leaderboard.tsx'
 import { StartGame } from './Lobby.tsx'
-import { formatPoints, voidedText } from './reveal-text.ts'
+import { formatPoints, guessText, voidedText, votesText } from './reveal-text.ts'
 
 // The screen between rounds: WF-08A, the round results (ticket 13), and WF-08B, the leaderboard
 // (ticket 14). Everyone in the session sees it. It opens on the results; each player switches
@@ -68,16 +68,17 @@ export function RevealScreen({
                 <h2 className="type-kicker">The target was</h2>
                 <ol className="choice-list">
                   {result.items!.map((item, index) => {
+                    // The target in green; the guesser's wrong choice in red, with a badge so
+                    // colour isn't the only marker (feedback ticket 08).
                     const isTarget = index === result.targetIndex
+                    const isWrongGuess = !isTarget && index === result.guess
+                    const state = isTarget ? 'is-target' : isWrongGuess ? 'is-wrong-guess' : ''
                     return (
-                      <li
-                        key={index}
-                        className={`choice-row ${isTarget ? 'is-target' : ''}`.trim()}
-                      >
+                      <li key={index} className={`choice-row ${state}`.trim()}>
                         <div className="choice-hit">
                           <span className="choice-label type-item">{item}</span>
                           <span className="choice-badge type-kicker">
-                            {isTarget ? 'Target' : ''}
+                            {isTarget ? 'Target' : isWrongGuess ? 'Guess' : ''}
                           </span>
                         </div>
                       </li>
@@ -89,15 +90,12 @@ export function RevealScreen({
               <section className="reveal-summary">
                 <p className="type-heading">{handleOf(result.guesserId!)} was the guesser</p>
                 <p className="type-body">
-                  {result.guess === null
-                    ? 'No guess made'
-                    : `Guessed ${result.items![result.guess]} / ${
-                        result.guess === result.targetIndex ? 'correct' : 'incorrect'
-                      }`}
+                  {guessText(
+                    result.guess === null ? null : result.items![result.guess]!,
+                    result.guess === result.targetIndex,
+                  )}
                 </p>
-                <p className="type-body">
-                  {result.incorrectVotes} of {totalVotes} votes were incorrect
-                </p>
+                <p className="type-body">{votesText(result.correctVotes ?? 0, totalVotes)}</p>
               </section>
             </>
           )}
