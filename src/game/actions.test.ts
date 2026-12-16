@@ -5,7 +5,7 @@ import { projectFor } from './projection.ts'
 import {
   COUNTDOWN_MS,
   addPlayer,
-  closeVoting,
+  confirmChoice,
   connect,
   createSession,
   endClues,
@@ -46,7 +46,13 @@ function phases() {
   countdown = ok(addPlayer(countdown, { id: 'late', handle: 'Late', icon: '🦉' }, 0))
   const clues = endCountdown(countdown, COUNTDOWN_MS)
   const voting = ok(endClues(clues, 'p1', { round: 1 }))
-  const interRound = closeVoting(voting)
+  // Everyone confirms, so the round is scored and its result can be voided (ticket 18).
+  let interRound = voting
+  const guesser = voting.round!.guesserId
+  for (const id of voting.round!.participants) {
+    const choice = id === guesser ? { round: 1, index: 0 } : { round: 1, playerId: guesser }
+    interRound = ok(confirmChoice(interRound, id, choice))
+  }
   const ended: SessionState = { ...interRound, phase: 'ended' }
   return { lobby, countdown, clues, voting, interRound, ended }
 }
@@ -93,7 +99,7 @@ describe('availableActions (ticket 17)', () => {
   it('offers nothing after the session ends, or to a departed player', () => {
     expect(availableActions(p.ended, 'p1')).toEqual([])
     expect(availableActions(p.ended, 'p2')).toEqual([])
-    const left = ok(leaveSession(p.lobby, 'p2', { expectedRevision: p.lobby.revision }))
+    const left = ok(leaveSession(p.lobby, 'p2'))
     expect(availableActions(left, 'p2')).toEqual([])
   })
 })
@@ -111,53 +117,66 @@ describe('actionRefusal (ticket 17)', () => {
       'voidRound',
     ] as const) {
       for (const state of [p.lobby, p.voting, p.interRound]) {
-        expect(actionRefusal(state, 'p2', action, state.revision)).toBe('not-owner')
+        expect(actionRefusal(state, 'p2', action, { revision: state.revision })).toBe('not-owner')
       }
     }
   })
 
   // Scenario 2.
   it("refuses the session owner's actions outside their phases", () => {
-    expect(actionRefusal(p.lobby, 'p1', 'returnToLobby', p.lobby.revision)).toBe('wrong-phase')
-    expect(actionRefusal(p.clues, 'p1', 'closeVotingEarly', p.clues.revision)).toBe('wrong-phase')
-    expect(actionRefusal(p.voting, 'p1', 'endSession', p.voting.revision)).toBe('wrong-phase')
-    expect(actionRefusal(p.ended, 'p1', 'leaveSession', p.ended.revision)).toBe('wrong-phase')
-    expect(actionRefusal(p.interRound, 'p1', 'returnToLobby', p.interRound.revision)).toBeNull()
+    expect(actionRefusal(p.lobby, 'p1', 'returnToLobby', { revision: p.lobby.revision })).toBe(
+      'wrong-phase',
+    )
+    expect(actionRefusal(p.clues, 'p1', 'closeVotingEarly', { revision: p.clues.revision })).toBe(
+      'wrong-phase',
+    )
+    expect(actionRefusal(p.voting, 'p1', 'endSession', { revision: p.voting.revision })).toBe(
+      'wrong-phase',
+    )
+    expect(actionRefusal(p.ended, 'p1', 'leaveSession', { revision: p.ended.revision })).toBe(
+      'wrong-phase',
+    )
+    expect(
+      actionRefusal(p.interRound, 'p1', 'returnToLobby', { revision: p.interRound.revision }),
+    ).toBeNull()
   })
 
   // Scenarios 3 and 4: a request based on an earlier state, or a repeat of one already applied,
   // names an old revision.
   it('refuses a stale or repeated request', () => {
     const state = p.interRound
-    expect(actionRefusal(state, 'p1', 'returnToLobby', state.revision - 1)).toBe('stale')
+    expect(actionRefusal(state, 'p1', 'returnToLobby', { revision: state.revision - 1 })).toBe(
+      'stale',
+    )
     const lobby = ok(returnToLobby(state, 'p1', { expectedRevision: state.revision }))
     expect(returnToLobby(lobby, 'p1', { expectedRevision: state.revision })).toEqual({
       ok: false,
       reason: 'stale',
     })
-    expect(leaveSession(p.lobby, 'p2', { expectedRevision: p.lobby.revision - 1 })).toEqual({
-      ok: false,
-      reason: 'stale',
-    })
+    // Ticket 18: the round's own actions name the round instead.
+    expect(actionRefusal(p.voting, 'p1', 'closeVotingEarly', { round: 2 })).toBe('wrong-round')
   })
 })
 
 describe('offeredActions (ticket 17)', () => {
   const p = phases()
 
-  // Until tickets 18–20 build them, the server can't carry out transfer, end, close voting
-  // early, void, or a leave by the session owner or a participant mid-round. The menu leaves
-  // them out.
+  // Until tickets 19 and 20 build them, the server can't carry out transfer, end, or a leave
+  // by the session owner or a participant mid-round. The menu leaves them out.
   it('offers only the actions the server can carry out today', () => {
-    expect(offeredActions(p.interRound, 'p1')).toEqual(['howToPlay', 'returnToLobby'])
-    expect(offeredActions(p.voting, 'p1')).toEqual(['howToPlay'])
+    expect(offeredActions(p.interRound, 'p1')).toEqual(['howToPlay', 'returnToLobby', 'voidRound'])
+    expect(offeredActions(p.voting, 'p1')).toEqual(['howToPlay', 'closeVotingEarly', 'voidRound'])
     expect(offeredActions(p.lobby, 'p2')).toEqual(['howToPlay', 'leaveSession'])
     expect(offeredActions(p.clues, 'p2')).toEqual(['howToPlay'])
     expect(offeredActions(p.clues, 'late')).toEqual(['howToPlay', 'leaveSession'])
   })
 
   it('is sent to each player in their view', () => {
-    expect(projectFor(p.interRound, 'p1').actions).toEqual(['howToPlay', 'returnToLobby'])
+    expect(projectFor(p.interRound, 'p1').actions).toEqual([
+      'howToPlay',
+      'returnToLobby',
+      'voidRound',
+    ])
     expect(projectFor(p.lobby, 'p2').actions).toEqual(['howToPlay', 'leaveSession'])
     expect(projectFor(p.ended, 'p2').actions).toEqual([])
   })

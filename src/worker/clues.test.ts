@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { SessionState } from '../game/session.ts'
 import { CLOSE_INVALID_CREDENTIAL, CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
 import { closeAllSockets, connectAs, createSession, joinSession } from './test-helpers.ts'
@@ -38,6 +38,18 @@ async function inClues() {
   const insiders = sockets.filter((s) => s !== guesser)
   const idOf = (s: Socket) => views[sockets.indexOf(s)]!.you
   return { sockets, views, guesser, insiders, idOf }
+}
+
+async function inVoting() {
+  const round = await inClues()
+  round.sockets[0]!.send({ type: 'endClues', round: 1 })
+  await Promise.all(round.sockets.map((s) => latest(s, (v) => v.phase === 'voting')))
+  return round
+}
+const confirm = (socket: Socket, choice: { playerId?: string; index?: number }) => {
+  const requestId = crypto.randomUUID()
+  socket.send({ type: 'confirmChoice', requestId, round: 1, ...choice })
+  return socket.replyTo(requestId)
 }
 
 describe('provisional choices', () => {
@@ -99,18 +111,6 @@ describe('End clues', () => {
 })
 
 describe('confirming (ticket 12)', () => {
-  async function inVoting() {
-    const round = await inClues()
-    round.sockets[0]!.send({ type: 'endClues', round: 1 })
-    await Promise.all(round.sockets.map((s) => latest(s, (v) => v.phase === 'voting')))
-    return round
-  }
-  const confirm = (socket: Socket, choice: { playerId?: string; index?: number }) => {
-    const requestId = crypto.randomUUID()
-    socket.send({ type: 'confirmChoice', requestId, round: 1, ...choice })
-    return socket.replyTo(requestId)
-  }
-
   // Scenarios 1, 2, 12 and 13.
   it('locks a confirmed choice, and tells only confirmed players the count', async () => {
     const { guesser, insiders, idOf } = await inVoting()
@@ -202,22 +202,18 @@ describe('confirming (ticket 12)', () => {
 
 describe('Leave session (ticket 15)', () => {
   it('lets a waiting player leave: their sockets close and their credential stops working', async () => {
-    const { sockets } = await inClues()
+    const { sockets, insiders, guesser, idOf } = await inClues()
     const sessionId = sockets[0]!.views.at(-1)!.sessionId
     const late = await joinSession(sessionId)
     const socket = await connectAs(sessionId, late.credential)
     const waiting = await latest(socket, (v) => v.players.some((p) => p.id === v.you))
     expect(waiting).toMatchObject({ inRound: false, round: null })
 
-    // Ticket 17, Scenario 3: a request based on an earlier state is refused, and the player
-    // gets the current state.
-    const before = socket.views.length
-    socket.send({ type: 'leaveSession', expectedRevision: waiting.revision - 1 })
-    expect(await socket.nextRejection(0)).toEqual({ intent: 'leaveSession', reason: 'stale' })
-    await vi.waitFor(() => expect(socket.views.length).toBeGreaterThan(before))
-    expect(socket.views.at(-1)!.revision).toBe(waiting.revision)
-
-    socket.send({ type: 'leaveSession', expectedRevision: waiting.revision })
+    // Ticket 18: another player's private choice raises the revision without telling the waiting
+    // player, and the leave still goes through.
+    insiders[0]!.send({ type: 'chooseSuspect', round: 1, playerId: idOf(guesser) })
+    await latest(insiders[0]!, (v) => v.round?.selectedPlayerId === idOf(guesser))
+    socket.send({ type: 'leaveSession' })
     expect(await socket.closed()).toBe(CLOSE_LEFT)
     const owner = await latest(sockets[0]!, (v) => !v.players.some((p) => p.id === waiting.you))
     expect(owner.players).toHaveLength(3)
@@ -228,8 +224,59 @@ describe('Leave session (ticket 15)', () => {
 
   it('refuses the session owner until ticket 19', async () => {
     const { sockets } = await inClues()
-    const view = await latest(sockets[0]!, () => true)
-    sockets[0]!.send({ type: 'leaveSession', expectedRevision: view.revision })
+    sockets[0]!.send({ type: 'leaveSession' })
     expect(await sockets[0]!.nextRejection(0)).toEqual({ intent: 'leaveSession', reason: 'owner' })
+  })
+})
+
+describe('close voting early and void (ticket 18)', () => {
+  // Scenarios 1, 3 and 12.
+  it('closes voting early for everyone, counting only confirmed votes', async () => {
+    const { sockets, guesser, insiders, idOf } = await inVoting()
+    await confirm(insiders[0]!, { playerId: idOf(guesser) })
+    insiders[1]!.send({ type: 'chooseSuspect', round: 1, playerId: idOf(guesser) })
+    sockets[1]!.send({ type: 'closeVotingEarly', round: 1 })
+    expect(await sockets[1]!.nextRejection(0)).toEqual({
+      intent: 'closeVotingEarly',
+      reason: 'not-owner',
+    })
+    sockets[0]!.send({ type: 'closeVotingEarly', round: 1 })
+    const views = await Promise.all(sockets.map((s) => latest(s, (v) => v.phase === 'interRound')))
+    for (const view of views) {
+      expect(view.result).toMatchObject({ voided: true, voidedBy: 'votes', items: null })
+    }
+  })
+
+  // Scenarios 4, 7, 10 and 13–16.
+  it('voids a round in progress, and the latest result exactly once', async () => {
+    const { sockets, guesser, insiders, idOf } = await inVoting()
+    for (const insider of insiders) await confirm(insider, { playerId: idOf(guesser) })
+    await confirm(guesser, { index: 0 })
+    const scored = await latest(sockets[0]!, (v) => v.phase === 'interRound')
+    expect(scored.players.some((p) => p.score !== 0)).toBe(true)
+
+    sockets[0]!.send({ type: 'voidRound', round: 1 })
+    sockets[0]!.send({ type: 'voidRound', round: 1 })
+    expect(await sockets[0]!.nextRejection(0)).toEqual({
+      intent: 'voidRound',
+      reason: 'wrong-phase',
+    })
+    const views = await Promise.all(
+      sockets.map((s) => latest(s, (v) => v.result?.voidedBy === 'owner')),
+    )
+    for (const view of views) {
+      expect(view.players.map((p) => p.score)).toEqual([0, 0, 0])
+      expect(view.result!.items).not.toBeNull()
+      expect(view.leaderboard!.every((e) => e.roundChange === 0)).toBe(true)
+    }
+  })
+
+  it('voids a round during the clue phase with no secrets', async () => {
+    const { sockets } = await inClues()
+    sockets[0]!.send({ type: 'voidRound', round: 1 })
+    const views = await Promise.all(sockets.map((s) => latest(s, (v) => v.phase === 'interRound')))
+    for (const view of views) {
+      expect(view.result).toMatchObject({ voidedBy: 'owner', items: null, guesserId: null })
+    }
   })
 })

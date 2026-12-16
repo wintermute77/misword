@@ -166,7 +166,9 @@ export function startRound(
   const { itemSet, exhausted } = chooseItemSet(
     setup.bank,
     state.usedItemSetIds,
-    state.round?.itemSetId ?? null,
+    // A round voided during its countdown never showed its set, so the set isn't skipped as the
+    // previous one (ticket 18, Scenario 6).
+    state.round && state.round.ownerVoid !== 'countdown' ? state.round.itemSetId : null,
     setup.random,
   )
   const roundNumber = state.roundNumber + 1
@@ -372,6 +374,7 @@ export function closeVoting(state: SessionState): SessionState {
   const scored: SessionState = {
     ...state,
     phase: 'interRound',
+    round: { ...round, boostedBefore: state.boostedPlayerIds },
     players: state.players.map((p) => ({
       ...p,
       score: p.score + (score.points[p.id] ?? 0),
@@ -387,6 +390,66 @@ export function closeVoting(state: SessionState): SessionState {
       })
 }
 
+type RoundActionResult = { ok: true; state: SessionState } | { ok: false; reason: ActionRefusal }
+
+// The session owner closes voting before everyone has confirmed (ticket 18, Scenarios 1–3).
+// Unconfirmed choices count as missing, so the round is scored or voided as usual.
+export function closeVotingEarly(
+  state: SessionState,
+  playerId: string,
+  request: { round: number },
+): RoundActionResult {
+  const refusal = actionRefusal(state, playerId, 'closeVotingEarly', request)
+  if (refusal) return { ok: false, reason: refusal }
+  return { ok: true, state: closeVoting({ ...state, revision: state.revision + 1 }) }
+}
+
+// The session owner voids the round (ticket 18). During a round: no points, every choice cleared,
+// no selection history, and on to the inter-round screen (Scenarios 4 and 5). After its results:
+// its points come off every total, and the guesser count and voting modifiers go back to how they
+// were before it (Scenarios 7 and 8). The round is then marked voided, so this happens once
+// (Scenario 10). Item sets already shown stay used (Scenario 9).
+export function voidRound(
+  state: SessionState,
+  playerId: string,
+  request: { round: number },
+): RoundActionResult {
+  const refusal = actionRefusal(state, playerId, 'voidRound', request)
+  if (refusal) return { ok: false, reason: refusal }
+  const round = state.round!
+  if (state.phase === 'interRound') {
+    const { points } = scoreRound(round)
+    return {
+      ok: true,
+      state: {
+        ...state,
+        revision: state.revision + 1,
+        boostedPlayerIds: round.boostedBefore,
+        players: state.players.map((p) => ({
+          ...p,
+          score: p.score - (points[p.id] ?? 0),
+          guesserCount: p.id === round.guesserId ? p.guesserCount - 1 : p.guesserCount,
+        })),
+        round: { ...round, ownerVoid: 'interRound' },
+      },
+    }
+  }
+  const phase = state.phase as 'countdown' | 'clues' | 'voting'
+  return {
+    ok: true,
+    state: recordVoidedRound({
+      ...state,
+      phase: 'interRound',
+      revision: state.revision + 1,
+      countdownEndsAt: null,
+      players: state.players.map((p) =>
+        p.membership === 'waiting' ? { ...p, membership: 'active' } : p,
+      ),
+      round: { ...round, suspects: {}, guess: null, confirmed: [], ownerVoid: phase },
+    }),
+  }
+}
+
 export type ReturnRefusal = ActionRefusal
 
 // The session owner takes everyone back to the session lobby between rounds (ticket 14).
@@ -396,7 +459,9 @@ export function returnToLobby(
   playerId: string,
   request: { expectedRevision: number },
 ): { ok: true; state: SessionState } | { ok: false; reason: ReturnRefusal } {
-  const refusal = actionRefusal(state, playerId, 'returnToLobby', request.expectedRevision)
+  const refusal = actionRefusal(state, playerId, 'returnToLobby', {
+    revision: request.expectedRevision,
+  })
   if (refusal) return { ok: false, reason: refusal }
   return { ok: true, state: { ...state, phase: 'lobby', revision: state.revision + 1 } }
 }
@@ -410,11 +475,10 @@ export type LeaveRefusal = 'departed' | 'owner' | 'in-round' | ActionRefusal
 export function leaveSession(
   state: SessionState,
   playerId: string,
-  request: { expectedRevision: number },
 ): { ok: true; state: SessionState } | { ok: false; reason: LeaveRefusal } {
   const player = state.players.find((p) => p.id === playerId)
   if (!player || player.membership === 'departed') return { ok: false, reason: 'departed' }
-  const refusal = actionRefusal(state, playerId, 'leaveSession', request.expectedRevision)
+  const refusal = actionRefusal(state, playerId, 'leaveSession')
   if (refusal) return { ok: false, reason: refusal }
   if (playerId === state.ownerId) return { ok: false, reason: 'owner' }
   if (isParticipant(state, playerId)) return { ok: false, reason: 'in-round' }

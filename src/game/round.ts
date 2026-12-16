@@ -20,6 +20,12 @@ export interface Round {
   guess: number | null
   // Participants whose choice is confirmed and locked (ticket 12), in order of confirmation.
   confirmed: string[]
+  // The phase in which the session owner voided the round, or null (ticket 18). 'interRound'
+  // means after its results were shown.
+  ownerVoid: 'countdown' | 'clues' | 'voting' | 'interRound' | null
+  // The voting modifiers in force before the round was scored, so that voiding its result can
+  // restore them (ticket 18, Scenario 8).
+  boostedBefore: string[]
 }
 
 // Fisher–Yates shuffle with the given random source.
@@ -54,5 +60,7 @@ export function setUpRound(input: {
     suspects: {},
     guess: null,
     confirmed: [],
+    ownerVoid: null,
+    boostedBefore: [],
   }
 }

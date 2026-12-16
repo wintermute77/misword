@@ -1,4 +1,5 @@
 import { MENU_ACTIONS, type MenuAction } from '../shared/protocol.ts'
+import { scoreRound } from './scoring.ts'
 import { isParticipant, type SessionState } from './session.ts'
 
 // The overflow menu's rules (ticket 17, UI spec WF-11): which actions a player may take in the
@@ -26,8 +27,11 @@ function allowedInPhase(state: SessionState, action: MenuAction): boolean {
     case 'closeVotingEarly':
       return state.phase === 'voting'
     case 'voidRound':
-      // The latest result can be voided until the next round starts (ticket 18).
-      return ['countdown', 'clues', 'voting', 'interRound'].includes(state.phase)
+      // Between rounds, only a scored result that hasn't been voided already (ticket 18).
+      if (state.phase === 'interRound') {
+        return state.round !== null && !state.round.ownerVoid && !scoreRound(state.round).voided
+      }
+      return ['countdown', 'clues', 'voting'].includes(state.phase)
   }
 }
 
@@ -42,29 +46,34 @@ export function availableActions(state: SessionState, playerId: string): MenuAct
   )
 }
 
-export type ActionRefusal = 'stale' | 'not-owner' | 'wrong-phase'
+export type ActionRefusal = 'stale' | 'wrong-round' | 'not-owner' | 'wrong-phase'
 
-// Why the server must refuse a menu request, or null if it may go ahead (Scenarios 1–4). A
-// repeated request names a revision that its first copy has already moved on from, so it is
-// stale too.
+// Why the server must refuse a menu request, or null if it may go ahead (ticket 17, Scenarios
+// 1–4). A request between rounds names the revision it was based on: a repeat names one that
+// its first copy has already moved on from, so it is stale too. During a round, private choices
+// raise the revision without telling the session owner, so the round's own actions name the
+// round instead (ticket 18). Leave names neither: a repeat finds the player already departed.
 export function actionRefusal(
   state: SessionState,
   playerId: string,
   action: MenuAction,
-  expectedRevision: number,
+  expected: { revision?: number; round?: number } = {},
 ): ActionRefusal | null {
-  if (expectedRevision !== state.revision) return 'stale'
+  if (expected.revision !== undefined && expected.revision !== state.revision) return 'stale'
+  if (expected.round !== undefined && expected.round !== state.round?.number) return 'wrong-round'
   if (OWNER_ONLY.has(action) && playerId !== state.ownerId) return 'not-owner'
   if (!availableActions(state, playerId).includes(action)) return 'wrong-phase'
   return null
 }
 
-// Whether the server can carry out the action today. Tickets 18–20 build the rest; each removes
+// Whether the server can carry out the action today. Tickets 19 and 20 build the rest; each removes
 // its case here when its handler lands, so the menu never offers an action that would fail.
 function built(state: SessionState, playerId: string, action: MenuAction): boolean {
   switch (action) {
     case 'howToPlay':
     case 'returnToLobby':
+    case 'closeVotingEarly':
+    case 'voidRound':
       return true
     case 'leaveSession':
       // Ticket 19: the session owner, and players taking part in a round in progress.

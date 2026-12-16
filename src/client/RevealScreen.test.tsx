@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LeaderboardEntry, PlayerView, ResultView, SessionView } from '../shared/protocol.ts'
 import { RevealScreen } from './RevealScreen.tsx'
-import { VOIDED_TEXT } from './reveal-text.ts'
+import { OWNER_VOIDED_AFTER_TEXT, OWNER_VOIDED_TEXT, VOIDED_TEXT } from './reveal-text.ts'
 
 // Ticket 13: the round results (WF-08A).
 
@@ -21,6 +21,7 @@ const ITEMS = ['Castle', 'Prison', 'Palace', 'Fortress', 'Monastery']
 const SCORED: ResultView = {
   number: 4,
   voided: false,
+  voidedBy: null,
   items: ITEMS,
   targetIndex: 0,
   guesserId: 'p4',
@@ -37,6 +38,7 @@ const SCORED: ResultView = {
 const VOIDED: ResultView = {
   number: 4,
   voided: true,
+  voidedBy: 'votes',
   items: null,
   targetIndex: null,
   guesserId: null,
@@ -184,5 +186,29 @@ describe('leaderboard (ticket 14)', () => {
     openBoard()
     expect(screen.getByRole('button', { name: 'Next round' })).toHaveProperty('disabled', true)
     expect(screen.getByText('At least three players are needed to start.')).toBeTruthy()
+  })
+})
+
+describe('voided by the session owner (ticket 18)', () => {
+  // Scenarios 13, 14 and 17.
+  it('shows no secrets and 0 points for a round voided before its results', () => {
+    show({ ...VOIDED, voidedBy: 'owner' })
+    expect(screen.getByText(OWNER_VOIDED_TEXT)).toBeTruthy()
+    expect(screen.queryByText('The target was')).toBeNull()
+    expect(screen.queryByText(/was the guesser/)).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Voted for' })).toBeNull()
+    for (const handle of HANDLES) expect(cells(handle).at(-1)).toBe('0')
+    expect(screen.getByRole('button', { name: 'Next round' })).toBeTruthy()
+  })
+
+  // Scenarios 15–17.
+  it('keeps the results of a round voided after they were shown, with 0 points', () => {
+    const rows = SCORED.rows.map((r) => ({ ...r, points: 0 }))
+    show({ ...SCORED, voided: true, voidedBy: 'owner', rows })
+    expect(screen.getByText(OWNER_VOIDED_AFTER_TEXT)).toBeTruthy()
+    expect(screen.getByText('Noble Owl was the guesser')).toBeTruthy()
+    expect(cells('Grumpy Tiger')).toEqual(['Grumpy Tiger (you)', 'Noble Owl', '0'])
+    expect(screen.queryByText(VOIDED_TEXT)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Next round' })).toBeTruthy()
   })
 })

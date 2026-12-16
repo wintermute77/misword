@@ -345,6 +345,8 @@ describe('updateIdentity (ticket 06)', () => {
           suspects: {},
           guess: null,
           confirmed: [],
+          ownerVoid: null,
+          boostedBefore: [],
         },
       }
       expect(change('Night Owl', '🦉', 'p2', state)).toEqual({ ok: false, reason: 'not-allowed' })
@@ -1000,21 +1002,21 @@ describe('clue phase choices (ticket 11)', () => {
     it('lets a waiting player leave, but not the session owner or a participant', () => {
       const { state, guesser } = inClues()
       const joined = connect(join(state, 'late'), { connectionId: 'late-1', playerId: 'late' })
-      const left = ok(leaveSession(joined, 'late', { expectedRevision: joined.revision }))
+      const left = ok(leaveSession(joined, 'late'))
       expect(membershipOf(left, 'late')).toBe('departed')
       expect(left.connections.some((c) => c.playerId === 'late')).toBe(false)
       expect(left.revision).toBe(joined.revision + 1)
       expect(projectFor(left, 'p1').players.map((p) => p.id)).not.toContain('late')
-      expect(leaveSession(left, 'late', { expectedRevision: left.revision })).toEqual({
+      expect(leaveSession(left, 'late')).toEqual({
         ok: false,
         reason: 'departed',
       })
-      expect(leaveSession(joined, 'p1', { expectedRevision: joined.revision })).toEqual({
+      expect(leaveSession(joined, 'p1')).toEqual({
         ok: false,
         reason: 'owner',
       })
       const participant = guesser === 'p1' ? joined.round!.participants[1]! : guesser
-      expect(leaveSession(joined, participant, { expectedRevision: joined.revision })).toEqual({
+      expect(leaveSession(joined, participant)).toEqual({
         ok: false,
         reason: 'in-round',
       })

@@ -14,6 +14,13 @@ export interface RoundScore {
   incorrectVotes: number
 }
 
+// Each participant's points as they stand: 0 for everyone once the session owner has voided the
+// round, before or after its results (ticket 18). The results and the leaderboard both use this.
+export function roundPoints(round: Round): Record<string, number> {
+  const { points } = scoreRound(round)
+  return round.ownerVoid ? Object.fromEntries(Object.keys(points).map((id) => [id, 0])) : points
+}
+
 // The fewest valid insider votes that let a round be scored.
 export const MIN_VALID_VOTES = 2
 

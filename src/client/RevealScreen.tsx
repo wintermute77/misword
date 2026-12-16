@@ -6,12 +6,13 @@ import type {
   SessionView,
 } from '../shared/protocol.ts'
 import { StartGame } from './Lobby.tsx'
-import { formatPoints, VOIDED_TEXT } from './reveal-text.ts'
+import { formatPoints, voidedText } from './reveal-text.ts'
 
 // The screen between rounds: WF-08A, the round results (ticket 13), and WF-08B, the leaderboard
 // (ticket 14). Everyone in the session sees it. It opens on the results; each player switches
 // views for themselves. LobbyPage keys it by round, so every new result opens on the results.
-// A voided round shows no secrets: its result holds none (ticket 13, Scenario 25).
+// A round voided before its results were shown has no secrets: its result holds none (ticket 13,
+// Scenario 25; ticket 18, Scenario 13).
 
 export function RevealScreen({
   view,
@@ -57,9 +58,9 @@ export function RevealScreen({
         />
       ) : (
         <>
-          {result.voided ? (
-            <p className="type-body reveal-voided">{VOIDED_TEXT}</p>
-          ) : (
+          {result.voided && <p className="type-body reveal-voided">{voidedText(result)}</p>}
+          {/* A result voided after it was shown keeps its secrets (ticket 18, Scenario 15). */}
+          {result.items !== null && (
             <>
               <section className="choice-section">
                 <h2 className="type-kicker">The target was</h2>
@@ -108,7 +109,7 @@ export function RevealScreen({
                 <th scope="col" className="type-kicker">
                   Player
                 </th>
-                {!result.voided && (
+                {result.items !== null && (
                   <th scope="col" className="type-kicker">
                     Voted for
                   </th>
@@ -125,7 +126,7 @@ export function RevealScreen({
                     {handleOf(row.playerId)}
                     {row.playerId === view.you && ' (you)'}
                   </th>
-                  {!result.voided && (
+                  {result.items !== null && (
                     <td>
                       {row.playerId === result.guesserId
                         ? '\u2013'

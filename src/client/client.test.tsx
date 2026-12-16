@@ -496,6 +496,7 @@ describe('Reveal routing (ticket 13)', () => {
       result: {
         number: 2,
         voided: true,
+        voidedBy: 'votes',
         items: null,
         targetIndex: null,
         guesserId: null,
@@ -644,7 +645,7 @@ describe('Late-joiner screen (ticket 15)', () => {
       ),
     ).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Leave session' }))
-    expect(server.sent.at(-1)).toEqual({ type: 'leaveSession', expectedRevision: 7 })
+    expect(server.sent.at(-1)).toEqual({ type: 'leaveSession' })
     // The server closes the socket: the credential is forgotten and the start page shows.
     server.close(CLOSE_LEFT)
     expect(await screen.findByRole('button', { name: 'Start a session' })).toBeTruthy()
