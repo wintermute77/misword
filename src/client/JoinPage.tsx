@@ -66,7 +66,7 @@ export function JoinPage() {
       <button className="btn-link type-body back" onClick={() => navigate('/')}>
         ‹ Back
       </button>
-      <h1 className="type-heading">Join a session</h1>
+      <h1 className="type-heading">Join a game</h1>
       <form className="join-form" onSubmit={onSubmit} noValidate>
         <label className="type-body" htmlFor="session-code">
           Enter your four-digit code

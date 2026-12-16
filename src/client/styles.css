@@ -126,15 +126,15 @@ body {
   justify-content: space-between;
 }
 .landing-title {
-  margin-top: 20dvh;
+  margin: 20dvh 0 0;
   text-align: center;
 }
-.landing .type-masthead {
+/* Full container width, no space above or below (feedback ticket 01). */
+.landing-logo {
+  display: block;
+  width: 100%;
+  height: auto;
   margin: 0;
-}
-.tagline {
-  color: var(--color-ink-secondary);
-  margin-top: var(--space-2);
 }
 .landing-actions {
   display: flex;
