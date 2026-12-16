@@ -51,6 +51,11 @@ describe('Landing screen (ticket 03)', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Misword' })
     expect(within(heading).getByRole('img', { name: 'Misword' })).toBeTruthy()
     expect(screen.queryByText('Think fast. Blend in.')).toBeNull()
+    // The new strapline, below the logo. Capitals come from CSS, so screen readers read words.
+    const strapline = screen.getByText('A game of word association and deduction')
+    expect(
+      heading.compareDocumentPosition(strapline) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Start a game' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Join a game' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'How to play' })).toBeTruthy()

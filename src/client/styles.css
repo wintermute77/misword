@@ -126,8 +126,19 @@ body {
   justify-content: space-between;
 }
 .landing-title {
-  margin: 20dvh 0 0;
+  margin-top: 20dvh;
   text-align: center;
+}
+.landing-heading {
+  margin: 0;
+}
+/* Serif capitals; the text is in sentence case, so screen readers read words, not letters. */
+.landing-strapline {
+  margin: var(--space-3) 0 0;
+  font: 600 13px/1.4 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-ink-secondary);
 }
 /* Full container width, no space above or below (feedback ticket 01). */
 .landing-logo {

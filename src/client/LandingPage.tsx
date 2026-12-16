@@ -47,22 +47,25 @@ export function LandingPage() {
 
   return (
     <main className="screen landing">
-      {/* The logo replaces the title and strapline (feedback ticket 01). Its alt text names
-          the heading for screen readers. */}
-      <h1 className="type-masthead landing-title">
-        {logoFailed ? (
-          'Misword'
-        ) : (
-          <img
-            className="landing-logo"
-            src={logoUrl}
-            alt="Misword"
-            width={1510}
-            height={662}
-            onError={() => setLogoFailed(true)}
-          />
-        )}
-      </h1>
+      {/* The logo replaces the title and the old strapline (feedback ticket 01). Its alt text
+          names the heading for screen readers. The strapline below it was a later request. */}
+      <div className="landing-title">
+        <h1 className="type-masthead landing-heading">
+          {logoFailed ? (
+            'Misword'
+          ) : (
+            <img
+              className="landing-logo"
+              src={logoUrl}
+              alt="Misword"
+              width={1510}
+              height={662}
+              onError={() => setLogoFailed(true)}
+            />
+          )}
+        </h1>
+        <p className="landing-strapline">A game of word association and deduction</p>
+      </div>
       {notice && (
         <p role="alert" className="type-body landing-notice">
           {notice}
