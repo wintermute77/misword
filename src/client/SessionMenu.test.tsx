@@ -18,6 +18,7 @@ const view = (actions: MenuAction[], extra: Partial<SessionView> = {}): SessionV
   result: null,
   leaderboard: null,
   countdownEndsAt: null,
+  final: null,
   players: [
     {
       id: 'p1',

@@ -24,7 +24,7 @@ export type SessionMenu = {
   confirm: (action: MenuAction, from: HTMLElement | null) => void
 }
 
-// The request each confirmed action sends. Ticket 20 adds End session.
+// The request each confirmed action sends.
 function intentFor(
   action: MenuAction,
   view: SessionView,
@@ -37,6 +37,8 @@ function intentFor(
         : null
     case 'leaveSession':
       return { type: 'leaveSession' }
+    case 'endSession':
+      return { type: 'endSession', expectedRevision: view.revision }
     case 'closeVotingEarly':
     case 'voidRound':
       // They name the round (ticket 18).

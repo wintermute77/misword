@@ -5,6 +5,7 @@ import type {
   ResultView,
   SessionView,
 } from '../shared/protocol.ts'
+import { Leaderboard } from './Leaderboard.tsx'
 import { StartGame } from './Lobby.tsx'
 import { formatPoints, voidedText } from './reveal-text.ts'
 
@@ -159,44 +160,3 @@ export function RevealScreen({
 
 // WF-08B (ticket 14): rank, handle, round change and total, with the change and the total
 // visibly different. Tied players share a rank.
-function Leaderboard({
-  entries,
-  you,
-  onBack,
-}: {
-  entries: LeaderboardEntry[]
-  you: string
-  onBack: (() => void) | null
-}) {
-  return (
-    <section className="leaderboard">
-      <h2 className="type-heading">Leaderboard</h2>
-      {onBack && (
-        <button className="link-button type-body" onClick={onBack}>
-          View round results
-        </button>
-      )}
-      <ol className="leaderboard-list">
-        {entries.map((entry) => (
-          <li key={entry.playerId} className="leaderboard-row type-body">
-            <span className="leaderboard-rank">{entry.rank}.</span>
-            <span className="leaderboard-name">
-              {entry.handle}
-              {entry.playerId === you && ' (you)'}
-              {entry.departed && <span className="hint"> (left)</span>}
-            </span>
-            <span
-              className="leaderboard-change"
-              aria-label={`Round ${formatPoints(entry.roundChange)}`}
-            >
-              {formatPoints(entry.roundChange)}
-            </span>
-            <span className="leaderboard-total type-score" aria-label={`Total ${entry.total}`}>
-              {entry.total}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
-}

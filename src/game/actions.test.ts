@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionRefusal, availableActions, offeredActions } from './actions.ts'
+import { actionRefusal, availableActions } from './actions.ts'
 import { parseItemBank } from './items.ts'
 import { projectFor } from './projection.ts'
 import {
@@ -158,27 +158,17 @@ describe('actionRefusal (ticket 17)', () => {
   })
 })
 
-describe('offeredActions (ticket 17)', () => {
+describe('menu actions in the view (ticket 17)', () => {
   const p = phases()
 
-  it('offers every action but End session until ticket 20 builds it', () => {
-    expect(offeredActions(p.interRound, 'p1')).toEqual([
-      'howToPlay',
-      'transferOwnership',
-      'leaveSession',
-      'returnToLobby',
-      'voidRound',
-    ])
-    expect(offeredActions(p.lobby, 'p2')).toEqual(['howToPlay', 'leaveSession'])
-    expect(offeredActions(p.clues, 'p2')).toEqual(['howToPlay', 'leaveSession'])
-  })
-
-  it('is sent to each player in their view', () => {
+  it('sends each player their actions', () => {
     expect(projectFor(p.lobby, 'p1').actions).toEqual([
       'howToPlay',
       'transferOwnership',
       'leaveSession',
+      'endSession',
     ])
+    expect(projectFor(p.lobby, 'p2').actions).toEqual(['howToPlay', 'leaveSession'])
     expect(projectFor(p.ended, 'p2').actions).toEqual([])
   })
 })

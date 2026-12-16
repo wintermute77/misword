@@ -74,6 +74,7 @@ function show(result: ResultView, you = 'p1', players = [1, 2, 3, 4].map(player)
     result,
     leaderboard: BOARD,
     countdownEndsAt: null,
+    final: null,
     actions: ['howToPlay'],
     players,
   }

@@ -44,6 +44,7 @@ const viewFor = (round: RoundView, extra: Partial<SessionView> = {}): SessionVie
   result: null,
   leaderboard: null,
   countdownEndsAt: null,
+  final: null,
   actions: ['howToPlay'],
   players: [1, 2, 3, 4].map(player),
   ...extra,

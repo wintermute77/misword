@@ -65,11 +65,3 @@ export function actionRefusal(
   if (!availableActions(state, playerId).includes(action)) return 'wrong-phase'
   return null
 }
-
-// Whether the server can carry out the action today. Ticket 20 builds End session and removes
-// this, so the menu never offers an action that would fail.
-const built = (action: MenuAction) => action !== 'endSession'
-
-// The actions the player's menu shows.
-export const offeredActions = (state: SessionState, playerId: string): MenuAction[] =>
-  availableActions(state, playerId).filter(built)

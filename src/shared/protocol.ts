@@ -95,6 +95,13 @@ export const LeaderboardEntry = z.object({
 })
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntry>
 
+// The session complete screen (ticket 20). winnerIds is empty when no round was scored.
+export const FinalView = z.object({
+  winnerIds: z.array(z.string()),
+  roundsScored: z.number().int().nonnegative(),
+})
+export type FinalView = z.infer<typeof FinalView>
+
 export const SessionView = z.object({
   sessionId: z.string(),
   code: SessionCode,
@@ -111,8 +118,10 @@ export const SessionView = z.object({
   round: RoundView.nullable(),
   // The last round's result, between rounds only.
   result: ResultView.nullable(),
-  // Every player, ranked, between rounds only.
+  // Every player, ranked, between rounds and once the session has ended.
   leaderboard: z.array(LeaderboardEntry).nullable(),
+  // Once the session has ended (ticket 20).
+  final: FinalView.nullable(),
   // When the countdown ends, in server time (ms since the epoch). Null outside the countdown.
   countdownEndsAt: z.number().nullable(),
   // In the order the players joined.
@@ -165,6 +174,11 @@ export const ClientMessage = z.discriminatedUnion('type', [
   // other players' private choices raise the revision without telling the session owner.
   z.object({ type: z.literal('closeVotingEarly'), round: z.number().int().positive() }),
   z.object({ type: z.literal('voidRound'), round: z.number().int().positive() }),
+  // The session owner ends the session (ticket 20).
+  z.object({
+    type: z.literal('endSession'),
+    expectedRevision: z.number().int().nonnegative(),
+  }),
   // The session owner hands ownership to another player (ticket 19).
   z.object({
     type: z.literal('transferOwnership'),

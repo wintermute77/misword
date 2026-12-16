@@ -20,6 +20,7 @@ const view = (revision: number, sessionId = 's1'): SessionView => ({
   result: null,
   leaderboard: null,
   countdownEndsAt: null,
+  final: null,
   actions: ['howToPlay'],
   players: [],
 })
@@ -307,6 +308,7 @@ describe('Waiting player (ticket 04)', () => {
       result: null,
       leaderboard: null,
       countdownEndsAt: null,
+      final: null,
       actions: ['howToPlay'],
       players: [
         {
@@ -377,6 +379,7 @@ describe('Round routing (ticket 10)', () => {
       result: null,
       leaderboard: null,
       countdownEndsAt: null,
+      final: null,
       actions: ['howToPlay'],
       players: [
         {
@@ -516,6 +519,7 @@ describe('Reveal routing (ticket 13)', () => {
         },
       ],
       countdownEndsAt: null,
+      final: null,
       actions: ['howToPlay'],
       players: [
         {
@@ -588,6 +592,7 @@ describe('Late-joiner screen (ticket 15)', () => {
     result: null,
     leaderboard: null,
     countdownEndsAt: null,
+    final: null,
     actions: ['howToPlay'],
     players: PLAYERS,
     ...extra,
@@ -621,6 +626,43 @@ describe('Late-joiner screen (ticket 15)', () => {
       })
     return { sent, close }
   }
+
+  // Ticket 20, Scenarios 11 and 20: an ended session routes to the session complete screen and
+  // announces it.
+  it('shows the session complete screen and announces it', async () => {
+    fakeServer(
+      snapshotFor('p2', {
+        phase: 'ended',
+        actions: [],
+        leaderboard: [
+          {
+            playerId: 'p1',
+            handle: 'Grumpy Tiger',
+            rank: 1,
+            roundChange: 0,
+            total: 4,
+            departed: false,
+          },
+          {
+            playerId: 'p2',
+            handle: 'Puzzled Panda',
+            rank: 2,
+            roundChange: 0,
+            total: 1,
+            departed: false,
+          },
+        ],
+        final: { winnerIds: ['p1'], roundsScored: 2 },
+      }),
+    )
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Session complete' })).toBeTruthy()
+    expect(screen.getByText('Grumpy Tiger wins!')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Session complete')
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
+  })
 
   // Scenarios 8–13: the WF-09 wording, Edit identity and Leave session.
   it('shows the round number, the code and both buttons, and leaves the session', async () => {
