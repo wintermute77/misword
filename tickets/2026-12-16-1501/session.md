@@ -12,8 +12,8 @@ Phase: 5 Refinement
 | 05 | 05-move-the-join-code-from-round-screens-to-the-session-owner-menu | User Story | | Session code location: remove the session code from the clue screen; available to the session owner as a menu item (Input 7) | done | |
 | 06 | 06-avoid-reusing-adjectives-and-animals-in-generated-player-handles | User Story | | Unique generated handles: random generation does not reuse an adjective or animal already in use in the session; player-chosen duplicates allowed (Input 8) | done | |
 | 07 | 07-change-the-clue-screen-target-word-styling-from-red-to-green | User Story | | Target item colour on the clue screen: green instead of red (Input 9) | done | |
-| 08 | 08-highlight-the-target-word-and-incorrect-guess-on-the-results-page | User Story | | Results highlighting: target item in green; guesser's incorrect choice in red (Input 10) | finalised | |
-| 09 | 09-reword-the-guesser-summary-and-vote-count-on-the-results-page | User Story | | Results summary wording: "They correctly guessed <word>"; votes line counts correct votes (Input 11) | finalised | |
+| 08 | 08-highlight-the-target-word-and-incorrect-guess-on-the-results-page | User Story | | Results highlighting: target item in green; guesser's incorrect choice in red (Input 10) | done | |
+| 09 | 09-reword-the-guesser-summary-and-vote-count-on-the-results-page | User Story | | Results summary wording: "They correctly guessed <word>"; votes line counts correct votes (Input 11) | done | |
 
 ## Product Owner decisions
 - 2026-12-16 15:05 Closed Intake: all input provided

@@ -44,20 +44,38 @@ afterEach(() => {
 
 describe('Landing screen (ticket 03)', () => {
   // Scenario 7.
-  it('shows Start a session, Join a session and How to play', () => {
+  // Feedback tickets 01 (Scenarios 1 and 2) and 02 (Scenarios 1–4): accessible names match the
+  // visible labels.
+  it('shows the logo, Start a game, Join a game and How to play', () => {
     render(<App />)
-    expect(screen.getByRole('heading', { name: 'Misword' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Start a session' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Join a session' })).toBeTruthy()
+    const heading = screen.getByRole('heading', { level: 1, name: 'Misword' })
+    expect(within(heading).getByRole('img', { name: 'Misword' })).toBeTruthy()
+    expect(screen.queryByText('Think fast. Blend in.')).toBeNull()
+    // The new strapline, below the logo. Capitals come from CSS, so screen readers read words.
+    const strapline = screen.getByText('A game of word association and deduction')
+    expect(
+      heading.compareDocumentPosition(strapline) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Start a game' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Join a game' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'How to play' })).toBeTruthy()
   })
 
   // Scenario 8.
-  it('opens the code entry screen from Join a session', () => {
+  it('opens the code entry screen, titled Join a game, from Join a game', () => {
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Join a session' }))
-    expect(screen.getByRole('heading', { name: 'Join a session' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Join a game' }))
+    expect(screen.getByRole('heading', { name: 'Join a game' })).toBeTruthy()
     expect(screen.getByLabelText('Enter your four-digit code')).toBeTruthy()
+  })
+
+  // Feedback ticket 01, Scenario 3.
+  it('shows the name as text when the logo cannot load', () => {
+    render(<App />)
+    fireEvent.error(screen.getByRole('img', { name: 'Misword' }))
+    const heading = screen.getByRole('heading', { level: 1, name: 'Misword' })
+    expect(heading.textContent).toBe('Misword')
+    expect(screen.queryByRole('img', { name: 'Misword' })).toBeNull()
   })
 
   // Scenario 9, with focus moving into the dialog and back.
@@ -78,7 +96,7 @@ describe('Landing screen (ticket 03)', () => {
     const fetchMock = vi.fn(() => new Promise<Response>(() => {}))
     vi.stubGlobal('fetch', fetchMock)
     render(<App />)
-    const start = screen.getByRole('button', { name: 'Start a session' })
+    const start = screen.getByRole('button', { name: 'Start a game' })
     fireEvent.click(start)
     fireEvent.click(screen.getByRole('button', { name: 'Starting…' }))
     expect(screen.getByRole('button', { name: 'Starting…' })).toHaveProperty('disabled', true)
@@ -91,11 +109,11 @@ describe('Landing screen (ticket 03)', () => {
     const fetchMock = vi.fn(async () => new Response('down', { status: 503 }))
     vi.stubGlobal('fetch', fetchMock)
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Start a session' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start a game' }))
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('The session could not be started')
-    const retry = screen.getByRole('button', { name: 'Start a session' })
+    const retry = screen.getByRole('button', { name: 'Start a game' })
     expect(retry).toHaveProperty('disabled', false)
 
     await act(async () => fireEvent.click(retry))
@@ -117,7 +135,7 @@ describe('Landing screen (ticket 03)', () => {
       vi.fn(async () => Response.json(created, { status: 201 })),
     )
     render(<App />)
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start a session' })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start a game' })))
 
     expect(location.pathname).toBe('/s/abc123')
     expect(loadCredential('abc123')).toEqual({ playerId: 'p1', credential: 'secret-credential' })
@@ -167,7 +185,7 @@ describe('Join screen (ticket 04)', () => {
   it('returns to the landing screen from Back', () => {
     openJoin()
     fireEvent.click(screen.getByRole('button', { name: '‹ Back' }))
-    expect(screen.getByRole('button', { name: 'Start a session' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Start a game' })).toBeTruthy()
   })
 
   // Scenarios 16 and 26: digits only, leading zeros kept.
@@ -289,7 +307,7 @@ describe('Session URL (ticket 04)', () => {
     await act(async () => render(<App />))
     expect(screen.getByRole('heading', { name: "This session isn't available" })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Back to start' }))
-    expect(screen.getByRole('button', { name: 'Start a session' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Start a game' })).toBeTruthy()
   })
 })
 
@@ -690,7 +708,7 @@ describe('Late-joiner screen (ticket 15)', () => {
     render(<App />)
     expect(await screen.findByRole('heading', { name: "You're in!" })).toBeTruthy()
     server.close(CLOSE_INVALID_CREDENTIAL)
-    expect(await screen.findByRole('button', { name: 'Start a session' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Start a game' })).toBeTruthy()
     expect(location.pathname).toBe('/')
     expect(screen.getByRole('alert').textContent).toBe(
       'This session has ended or expired. Start or join a new session.',
@@ -724,7 +742,7 @@ describe('Late-joiner screen (ticket 15)', () => {
     expect(server.sent.at(-1)).toEqual({ type: 'leaveSession' })
     // The server closes the socket: the credential is forgotten and the start page shows.
     server.close(CLOSE_LEFT)
-    expect(await screen.findByRole('button', { name: 'Start a session' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Start a game' })).toBeTruthy()
     expect(loadCredential('abc123')).toBeNull()
   })
 

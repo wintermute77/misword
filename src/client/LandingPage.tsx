@@ -1,15 +1,19 @@
 import { useCallback, useRef, useState } from 'react'
 import { sessionPath } from '../shared/protocol.ts'
 import { createSession } from './api.ts'
+import logoUrl from './assets/misword-logo.svg'
 import { saveCredential } from './credentials.ts'
 import { HowToPlay } from './HowToPlay.tsx'
 import { landingNotice, navigate } from './routing.ts'
 
-// WF-01. Start a session goes straight to the lobby, with no intermediate screen.
+// WF-01. Start a game goes straight to the lobby, with no intermediate screen.
 export function LandingPage() {
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  // Browsers differ in how they show alt text for a broken image, so a failed logo is swapped
+  // for the name as text (feedback ticket 01, Scenario 3).
+  const [logoFailed, setLogoFailed] = useState(false)
   // Why the player is here, when a stored session couldn't be resumed (ticket 21).
   const [notice] = useState(landingNotice)
   const helpLink = useRef<HTMLButtonElement>(null)
@@ -43,9 +47,24 @@ export function LandingPage() {
 
   return (
     <main className="screen landing">
+      {/* The logo replaces the title and the old strapline (feedback ticket 01). Its alt text
+          names the heading for screen readers. The strapline below it was a later request. */}
       <div className="landing-title">
-        <h1 className="type-masthead">Misword</h1>
-        <p className="type-body tagline">Think fast. Blend in.</p>
+        <h1 className="type-masthead landing-heading">
+          {logoFailed ? (
+            'Misword'
+          ) : (
+            <img
+              className="landing-logo"
+              src={logoUrl}
+              alt="Misword"
+              width={1510}
+              height={662}
+              onError={() => setLogoFailed(true)}
+            />
+          )}
+        </h1>
+        <p className="landing-strapline">A game of word association and deduction</p>
       </div>
       {notice && (
         <p role="alert" className="type-body landing-notice">
@@ -54,10 +73,10 @@ export function LandingPage() {
       )}
       <div className="landing-actions">
         <button className="btn-primary" onClick={start} disabled={pending}>
-          {pending ? 'Starting…' : 'Start a session'}
+          {pending ? 'Starting…' : 'Start a game'}
         </button>
         <button className="btn-secondary" onClick={() => navigate('/join')}>
-          Join a session
+          Join a game
         </button>
         {failed && (
           <p role="alert" className="type-body error">
