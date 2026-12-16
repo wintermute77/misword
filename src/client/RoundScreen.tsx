@@ -27,7 +27,10 @@ const ROLE_TEXT = {
     title: 'You are an insider',
     aim: 'Think of a word that links to the highlighted target word',
   },
-  guesser: { title: 'You are the guesser', aim: 'Guess the target word, and think of a word that links to it' },
+  guesser: {
+    title: 'You are the guesser',
+    aim: 'Guess the target word, and think of a word that links to it',
+  },
 } as const
 
 export function RoundScreen({
