@@ -59,6 +59,8 @@ export interface SessionState {
   boostedPlayerIds: string[]
   // When the session owner's last socket closed, or null while they are connected (ticket 19).
   ownerAwaySince: number | null
+  // Rounds scored and not voided since (ticket 20).
+  roundsScored: number
 }
 
 export interface NewPlayer {
@@ -89,6 +91,7 @@ export function createSession(input: {
     usedItemSetIds: [],
     boostedPlayerIds: [],
     ownerAwaySince: null,
+    roundsScored: 0,
   }
 }
 
@@ -400,11 +403,14 @@ export function closeVoting(state: SessionState): SessionState {
   }
   return score.voided
     ? recordVoidedRound(scored)
-    : recordCompletedRound(scored, {
-        guesserId: round.guesserId,
-        participants: round.participants,
-        votes: score.votes,
-      })
+    : recordCompletedRound(
+        { ...scored, roundsScored: state.roundsScored + 1 },
+        {
+          guesserId: round.guesserId,
+          participants: round.participants,
+          votes: score.votes,
+        },
+      )
 }
 
 type RoundActionResult = { ok: true; state: SessionState } | { ok: false; reason: ActionRefusal }
@@ -442,6 +448,7 @@ export function voidRound(
         ...state,
         revision: state.revision + 1,
         boostedPlayerIds: round.boostedBefore,
+        roundsScored: state.roundsScored - 1,
         players: state.players.map((p) => ({
           ...p,
           score: p.score - (points[p.id] ?? 0),
@@ -469,6 +476,20 @@ function voidInProgress(state: SessionState, by: RoundVoid['by']): SessionState 
     ),
     round: { ...round, suspects: {}, guess: null, confirmed: [], voided: { by, in: phase } },
   })
+}
+
+// The session owner ends the session from the lobby or between rounds (ticket 20, Scenarios 1
+// and 2). Every player then gets the final leaderboard; nobody can join or start a round.
+export function endSession(
+  state: SessionState,
+  playerId: string,
+  request: { expectedRevision: number },
+): { ok: true; state: SessionState } | { ok: false; reason: ActionRefusal } {
+  const refusal = actionRefusal(state, playerId, 'endSession', {
+    revision: request.expectedRevision,
+  })
+  if (refusal) return { ok: false, reason: refusal }
+  return { ok: true, state: { ...state, phase: 'ended', revision: state.revision + 1 } }
 }
 
 export type ReturnRefusal = ActionRefusal

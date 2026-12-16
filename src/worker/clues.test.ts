@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SessionState } from '../game/session.ts'
 import { CLOSE_INVALID_CREDENTIAL, CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
-import { closeAllSockets, connectAs, createSession, joinSession } from './test-helpers.ts'
+import { closeAllSockets, connectAs, createSession, joinSession, postJoin } from './test-helpers.ts'
 
 // Ticket 11: provisional choices and End clues, over real sockets.
 
@@ -352,5 +352,28 @@ describe('session ownership (ticket 19)', () => {
       (v) => v.players.find((p) => p.isOwner)?.id === joined.playerId,
     )
     expect(view.players.find((p) => p.id === created.playerId)!.isOwner).toBe(false)
+  })
+})
+
+describe('ending the session (ticket 20)', () => {
+  // Scenarios 1, 7 and 10.
+  it('sends every player the final leaderboard, and nothing to anyone else', async () => {
+    const created = await createSession()
+    const owner = await connectAs(created.sessionId, created.credential)
+    const joined = await joinSession(created.sessionId)
+    const other = await connectAs(created.sessionId, joined.credential)
+    const lobby = await latest(owner, (v) => v.players.filter((p) => p.connected).length === 2)
+    other.send({ type: 'endSession', expectedRevision: lobby.revision })
+    expect(await other.nextRejection(0)).toEqual({ intent: 'endSession', reason: 'not-owner' })
+    owner.send({ type: 'endSession', expectedRevision: lobby.revision })
+    for (const socket of [owner, other]) {
+      const view = await latest(socket, (v) => v.phase === 'ended')
+      expect(view.final).toEqual({ winnerIds: [], roundsScored: 0 })
+      expect(view.leaderboard).toHaveLength(2)
+    }
+    const stranger = await connectAs(created.sessionId, 'not-a-credential')
+    expect(await stranger.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
+    expect(stranger.views).toEqual([])
+    expect((await postJoin(created.sessionId)).status).toBe(410)
   })
 })

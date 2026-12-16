@@ -15,6 +15,7 @@ import { LiveAnnouncer } from './LiveAnnouncer.tsx'
 import { LobbyScreen } from './Lobby.tsx'
 import { RevealScreen } from './RevealScreen.tsx'
 import { RoundScreen } from './RoundScreen.tsx'
+import { SessionCompleteScreen } from './SessionCompleteScreen.tsx'
 import { useSessionMenu, type SessionMenu } from './SessionMenu.tsx'
 import { navigate } from './routing.ts'
 import { phaseLabel } from './snapshot.ts'
@@ -157,6 +158,15 @@ function Screen({
   clockOffset: number
   saveIdentity: SaveIdentity
 }) {
+  // The session has ended (ticket 20). This comes first: nothing else applies afterwards.
+  if (view.final && view.leaderboard) {
+    return (
+      <>
+        <LiveAnnouncer message="Session complete" />
+        <SessionCompleteScreen view={view} final={view.final} leaderboard={view.leaderboard} />
+      </>
+    )
+  }
   const me = view.players.find((p) => p.id === view.you)
   // Waiting players, and players left out of the round in progress, see no round (ticket 10).
   const roundInProgress = ROUND_PHASES.includes(view.phase)

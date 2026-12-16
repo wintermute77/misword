@@ -11,6 +11,7 @@ import {
   confirmChoice,
   disconnect,
   endClues,
+  endSession,
   leaveSession,
   returnToLobby,
   endCountdown,
@@ -216,6 +217,12 @@ export class Session extends DurableObject<Env> {
       }
       return
     }
+    if (parsed.type === 'endSession') {
+      const result = endSession(current, playerId, parsed)
+      if (result.ok) await this.update(result.state)
+      else this.reject(ws, current, playerId, parsed.type, result.reason)
+      return
+    }
     if (parsed.type === 'transferOwnership') {
       const result = transferOwnership(current, playerId, parsed)
       if (result.ok) await this.update(result.state)
@@ -401,6 +408,7 @@ export class Session extends DurableObject<Env> {
         usedItemSetIds: [],
         boostedPlayerIds: [],
         ownerAwaySince: null,
+        roundsScored: 0,
         ...stored,
         // Rounds saved before ticket 11 have no choices.
         round: stored.round ? loadRound(stored.round) : null,

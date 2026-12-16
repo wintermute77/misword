@@ -1,6 +1,6 @@
 import type { SessionView } from '../shared/protocol.ts'
-import type { ResultView, RoundView } from '../shared/protocol.ts'
-import { offeredActions } from './actions.ts'
+import type { FinalView, ResultView, RoundView } from '../shared/protocol.ts'
+import { availableActions } from './actions.ts'
 import { leaderboardFor } from './leaderboard.ts'
 import { roundPoints, scoreRound } from './scoring.ts'
 import { isConnected, isParticipant, type SessionState } from './session.ts'
@@ -19,7 +19,9 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
     inRound: isParticipant(state, viewerId),
     round: roundFor(state, viewerId),
     result: resultFor(state, viewerId),
-    leaderboard: state.phase === 'interRound' ? leaderboardFor(state) : null,
+    leaderboard:
+      state.phase === 'interRound' || state.phase === 'ended' ? leaderboardFor(state) : null,
+    final: finalFor(state),
     countdownEndsAt: state.countdownEndsAt,
     // Departed players leave the lobby list (ticket 05, Scenario 1). They stay in the state for
     // the leaderboard and history.
@@ -34,7 +36,7 @@ export function projectFor(state: SessionState, viewerId: string): SessionView {
         isOwner: p.id === state.ownerId,
         connected: isConnected(state, p.id),
       })),
-    actions: offeredActions(state, viewerId),
+    actions: availableActions(state, viewerId),
   }
 }
 
@@ -109,4 +111,18 @@ function resultFor(state: SessionState, viewerId: string): ResultView | null {
     correctVotes: score.correctVotes,
     incorrectVotes: score.incorrectVotes,
   }
+}
+
+// The session complete screen (ticket 20, WF-10): every player on the highest total wins, in
+// leaderboard order, which is alphabetical among ties. No winner when no round was scored.
+function finalFor(state: SessionState): FinalView | null {
+  if (state.phase !== 'ended') return null
+  const top = Math.max(...state.players.map((p) => p.score))
+  const winnerIds =
+    state.roundsScored > 0
+      ? leaderboardFor(state)
+          .filter((e) => e.total === top)
+          .map((e) => e.playerId)
+      : []
+  return { winnerIds, roundsScored: state.roundsScored }
 }
