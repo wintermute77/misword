@@ -342,8 +342,11 @@ describe('session ownership (ticket 19)', () => {
     const stub = env.SESSION.get(env.SESSION.idFromString(created.sessionId))
     const away = await runInDurableObject(stub, async (_instance, ctx) => {
       const current = (await ctx.storage.get<SessionState>('state'))!
-      await ctx.storage.put('state', { ...current, ownerAwaySince: Date.now() - 61_000 })
-      return current.ownerAwaySince
+      const players = current.players.map((p) =>
+        p.id === current.ownerId ? { ...p, awaySince: Date.now() - 61_000 } : p,
+      )
+      await ctx.storage.put('state', { ...current, players })
+      return current.players.find((p) => p.id === current.ownerId)!.awaySince
     })
     expect(away).not.toBeNull()
     await runDurableObjectAlarm(stub)
@@ -375,5 +378,79 @@ describe('ending the session (ticket 20)', () => {
     expect(await stranger.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
     expect(stranger.views).toEqual([])
     expect((await postJoin(created.sessionId)).status).toBe(410)
+  })
+})
+
+describe('recovery and expiry (ticket 21)', () => {
+  const stubOf = (sessionId: string) => env.SESSION.get(env.SESSION.idFromString(sessionId))
+  // Moves a stored time back, as if that much time had passed.
+  const rewind = (sessionId: string, change: (state: SessionState) => SessionState) =>
+    runInDurableObject(stubOf(sessionId), async (_instance, ctx) => {
+      await ctx.storage.put('state', change((await ctx.storage.get<SessionState>('state'))!))
+    })
+
+  // Scenarios 5 and 8.
+  it('voids the round when the guesser stays away for 2 minutes', async () => {
+    const { views, guesser, insiders, idOf } = await inClues()
+    guesser.ws.close()
+    const watcher = insiders[0]!
+    const still = await latest(watcher, (v) => v.players.some((p) => !p.connected))
+    expect(still.phase).toBe('clues')
+    const sessionId = views[0]!.sessionId
+    await rewind(sessionId, (state) => ({
+      ...state,
+      players: state.players.map((p) =>
+        p.id === idOf(guesser) ? { ...p, awaySince: Date.now() - 121_000 } : p,
+      ),
+    }))
+    await runDurableObjectAlarm(stubOf(sessionId))
+    const voided = await latest(watcher, (v) => v.phase === 'interRound')
+    expect(voided.result!.voidedBy).toBe('disconnection')
+  })
+
+  // Scenario 11.
+  it('keeps a session with nobody connected for players to resume', async () => {
+    const created = await createSession()
+    const first = await connectAs(created.sessionId, created.credential)
+    const before = await latest(first, (v) => v.players.length === 1)
+    first.ws.close()
+    const again = await connectAs(created.sessionId, created.credential)
+    const after = await latest(again, (v) => v.players[0]!.connected)
+    expect(after.you).toBe(before.you)
+    expect(after.players[0]!.handle).toBe(before.players[0]!.handle)
+  })
+
+  // Scenarios 10, 12 and 13.
+  it('expires an idle session: closes its sockets, refuses its credentials and frees its code', async () => {
+    const created = await createSession()
+    const socket = await connectAs(created.sessionId, created.credential)
+    await latest(socket, (v) => v.players.length === 1)
+    await rewind(created.sessionId, (state) => ({
+      ...state,
+      lastActivityAt: Date.now() - 25 * 60 * 60 * 1000,
+    }))
+    await runDurableObjectAlarm(stubOf(created.sessionId))
+    expect(await socket.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
+    const again = await connectAs(created.sessionId, created.credential)
+    expect(await again.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
+    expect((await postJoin(created.sessionId)).status).toBe(404)
+    expect(await env.REGISTRY.getByName('registry').lookup(created.code)).toBeNull()
+  })
+
+  // Scenario 21: a link to an ID no session can have.
+  it('closes a socket to an impossible session ID as an invalid credential', async () => {
+    const socket = await connectAs('f'.repeat(64), 'anything')
+    expect(await socket.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
+  })
+
+  it('expires an ended session after an hour', async () => {
+    const created = await createSession()
+    const socket = await connectAs(created.sessionId, created.credential)
+    const lobby = await latest(socket, (v) => v.players.length === 1)
+    socket.send({ type: 'endSession', expectedRevision: lobby.revision })
+    await latest(socket, (v) => v.phase === 'ended')
+    await rewind(created.sessionId, (state) => ({ ...state, endedAt: Date.now() - 3_600_001 }))
+    await runDurableObjectAlarm(stubOf(created.sessionId))
+    expect(await socket.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
   })
 })

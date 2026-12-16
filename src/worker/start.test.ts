@@ -1,6 +1,6 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SessionState } from '../game/session.ts'
+import { expiresAt, type SessionState } from '../game/session.ts'
 import { closeAllSockets, connectAs, createSession, joinSession } from './test-helpers.ts'
 
 // Ticket 05: the session owner starts a round from the lobby.
@@ -141,7 +141,8 @@ describe('end of the countdown (ticket 10)', () => {
     expect(lateView.round).toBeNull()
     expect(lateView.inRound).toBe(false)
 
-    // Nothing left to do: a second run finds no alarm.
-    expect(await runDurableObjectAlarm(stub)).toBe(false)
+    // Nothing left to do: the only alarm left is the session's expiry (ticket 21).
+    const alarm = await runInDurableObject(stub, async (_instance, ctx) => ctx.storage.getAlarm())
+    expect(alarm).toBe(expiresAt(state!))
   })
 })

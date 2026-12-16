@@ -29,6 +29,8 @@ export interface Player {
   // Completed, non-voided rounds as the guesser (ticket 09). Server only.
   guesserCount: number
   membership: Membership
+  // When the player's last socket closed, or null while they are connected (tickets 19 and 21).
+  awaySince: number | null
 }
 
 export interface Connection {
@@ -57,10 +59,11 @@ export interface SessionState {
   // Insiders who voted for the wrong player in the immediately preceding completed round, so get
   // the voting modifier when the next guesser is chosen (ticket 09). Server only.
   boostedPlayerIds: string[]
-  // When the session owner's last socket closed, or null while they are connected (ticket 19).
-  ownerAwaySince: number | null
   // Rounds scored and not voided since (ticket 20).
   roundsScored: number
+  // The last change, and when the session ended: they decide when it expires (ticket 21).
+  lastActivityAt: number
+  endedAt: number | null
 }
 
 export interface NewPlayer {
@@ -82,7 +85,14 @@ export function createSession(input: {
     revision: 0,
     ownerId: input.owner.id,
     players: [
-      { ...input.owner, score: 0, joinedAt: input.now, membership: 'active', guesserCount: 0 },
+      {
+        ...input.owner,
+        score: 0,
+        joinedAt: input.now,
+        membership: 'active',
+        guesserCount: 0,
+        awaySince: null,
+      },
     ],
     connections: [],
     roundNumber: 0,
@@ -90,8 +100,9 @@ export function createSession(input: {
     round: null,
     usedItemSetIds: [],
     boostedPlayerIds: [],
-    ownerAwaySince: null,
     roundsScored: 0,
+    lastActivityAt: input.now,
+    endedAt: null,
   }
 }
 
@@ -109,7 +120,7 @@ export function addPlayer(state: SessionState, player: NewPlayer, now: number): 
       revision: state.revision + 1,
       players: [
         ...state.players,
-        { ...player, score: 0, joinedAt: now, membership, guesserCount: 0 },
+        { ...player, score: 0, joinedAt: now, membership, guesserCount: 0, awaySince: null },
       ],
     },
   }
@@ -123,20 +134,25 @@ export function connect(state: SessionState, connection: Connection): SessionSta
     ...state,
     revision: state.revision + 1,
     connections: [...state.connections, connection],
-    ownerAwaySince: connection.playerId === state.ownerId ? null : state.ownerAwaySince,
+    players: state.players.map((p) =>
+      p.id === connection.playerId ? { ...p, awaySince: null } : p,
+    ),
   }
 }
 
-// The session owner's grace period starts when their last socket closes (ticket 19).
+// A player's away time starts when their last socket closes (tickets 19 and 21).
 export function disconnect(state: SessionState, connectionId: string, now: number): SessionState {
-  if (!state.connections.some((c) => c.connectionId === connectionId)) return state
+  const closing = state.connections.find((c) => c.connectionId === connectionId)
+  if (!closing) return state
   const connections = state.connections.filter((c) => c.connectionId !== connectionId)
-  const ownerGone = !connections.some((c) => c.playerId === state.ownerId)
+  const gone = !connections.some((c) => c.playerId === closing.playerId)
   return {
     ...state,
     revision: state.revision + 1,
     connections,
-    ownerAwaySince: ownerGone ? (state.ownerAwaySince ?? now) : null,
+    players: state.players.map((p) =>
+      p.id === closing.playerId && gone ? { ...p, awaySince: p.awaySince ?? now } : p,
+    ),
   }
 }
 
@@ -250,18 +266,46 @@ export function endCountdown(state: SessionState, now: number): SessionState {
 
 // The earliest pending deadline, for the Durable Object's single alarm (ADR 4). Later tickets
 // add the owner-transfer grace period, the disconnection limit and session expiry.
-export function nextDeadline(state: SessionState): number | null {
+export function nextDeadline(state: SessionState, now: number): number | null {
   const deadlines: number[] = []
   if (state.phase === 'countdown' && state.countdownEndsAt !== null) {
     deadlines.push(state.countdownEndsAt)
   }
   // The owner's grace period, only while someone else is here to take over (ticket 19).
   const someoneElse = state.connections.some((c) => c.playerId !== state.ownerId)
-  if (state.ownerAwaySince !== null && someoneElse && state.phase !== 'ended') {
-    deadlines.push(state.ownerAwaySince + OWNER_GRACE_MS)
+  const ownerAway = state.players.find((p) => p.id === state.ownerId)?.awaySince ?? null
+  if (ownerAway !== null && someoneElse && state.phase !== 'ended') {
+    deadlines.push(ownerAway + OWNER_GRACE_MS)
   }
-  return deadlines.length > 0 ? Math.min(...deadlines) : null
+  // When each round participant who is away counts as gone (ticket 21).
+  if (state.round && ROUND_PHASES.includes(state.phase)) {
+    for (const p of state.players) {
+      if (state.round.participants.includes(p.id) && p.awaySince !== null)
+        deadlines.push(p.awaySince + PERMANENT_DISCONNECT_MS)
+    }
+  }
+  deadlines.push(expiresAt(state))
+  // A deadline that has passed was acted on when the state was settled; any left changed nothing,
+  // and scheduling them again would fire the alarm in a loop. The countdown always acts.
+  const pending = deadlines.filter((d) => d > now || d === state.countdownEndsAt)
+  return pending.length > 0 ? Math.min(...pending) : null
 }
+
+// How long a session lasts without changes, and after it ends (agreed defaults, ticket 21).
+export const IDLE_RETENTION_MS = 24 * 60 * 60 * 1000
+export const ENDED_RETENTION_MS = 60 * 60 * 1000
+
+export const expiresAt = (state: SessionState) =>
+  state.endedAt !== null
+    ? state.endedAt + ENDED_RETENTION_MS
+    : state.lastActivityAt + IDLE_RETENTION_MS
+
+// Records a change at `now`, and when the session ended (ticket 21).
+export const touch = (state: SessionState, now: number): SessionState => ({
+  ...state,
+  lastActivityAt: now,
+  endedAt: state.phase === 'ended' ? (state.endedAt ?? now) : null,
+})
 
 // Choices are made in the clue phase and may change during voting until confirmed (ticket 12).
 const CHOICE_PHASES: readonly SessionPhase[] = ['clues', 'voting']
@@ -529,7 +573,9 @@ export function leaveSession(
     ...state,
     revision: state.revision + 1,
     players: state.players.map((p) =>
-      p.id === playerId ? { ...p, membership: 'departed' as const } : p,
+      p.id === playerId
+        ? { ...p, membership: 'departed' as const, awaySince: p.awaySince ?? now }
+        : p,
     ),
     connections: state.connections.filter((c) => c.playerId !== playerId),
   }
@@ -571,7 +617,6 @@ export function transferOwnership(
     state: {
       ...state,
       ownerId: request.playerId,
-      ownerAwaySince: null,
       revision: state.revision + 1,
     },
   }
@@ -585,7 +630,7 @@ export function transferOwnership(
 export function settleOwnership(state: SessionState, now: number): SessionState {
   if (state.phase === 'ended') return state
   const owner = state.players.find((p) => p.id === state.ownerId)
-  const away = state.ownerAwaySince !== null && now - state.ownerAwaySince >= OWNER_GRACE_MS
+  const away = owner?.awaySince != null && now - owner.awaySince >= OWNER_GRACE_MS
   if (owner && owner.membership !== 'departed' && !away) return state
   const connected = (membership: Membership) =>
     state.players.find(
@@ -593,11 +638,39 @@ export function settleOwnership(state: SessionState, now: number): SessionState 
     )
   const active = connected('active')
   if (active) {
-    return { ...state, ownerId: active.id, ownerAwaySince: null, revision: state.revision + 1 }
+    return { ...state, ownerId: active.id, revision: state.revision + 1 }
   }
   const waiting = connected('waiting')
   if (waiting && ROUND_PHASES.includes(state.phase)) {
-    return { ...voidInProgress(state, 'departure'), ownerId: waiting.id, ownerAwaySince: null }
+    return { ...voidInProgress(state, 'departure'), ownerId: waiting.id }
   }
   return state
 }
+
+// How long a player can be away during a round before they count as gone (agreed defaults).
+export const PERMANENT_DISCONNECT_MS = 2 * 60 * 1000
+
+// Whether a player can no longer act in the round: away for 2 minutes, or left (ticket 21).
+function isGone(state: SessionState, playerId: string, now: number): boolean {
+  const player = state.players.find((p) => p.id === playerId)
+  if (!player || isConnected(state, playerId)) return false
+  return player.awaySince !== null && now - player.awaySince >= PERMANENT_DISCONNECT_MS
+}
+
+// Acts on permanent disconnections during a round (ticket 21, Scenarios 5–8). A guesser who is
+// gone voids the round. In voting, insiders who are gone and haven't confirmed stop holding it
+// open: once everyone else has confirmed, voting closes and their votes count as missing.
+export function settleDisconnections(state: SessionState, now: number): SessionState {
+  const round = state.round
+  if (!round || !ROUND_PHASES.includes(state.phase)) return state
+  if (isGone(state, round.guesserId, now)) return voidInProgress(state, 'disconnection')
+  if (state.phase !== 'voting') return state
+  const waitingOn = round.participants.filter(
+    (id) => !round.confirmed.includes(id) && !isGone(state, id, now),
+  )
+  return waitingOn.length === 0 ? closeVoting({ ...state, revision: state.revision + 1 }) : state
+}
+
+// Everything that depends on time or connections, run after every change and on the alarm.
+export const settle = (state: SessionState, now: number): SessionState =>
+  settleDisconnections(settleOwnership(state, now), now)

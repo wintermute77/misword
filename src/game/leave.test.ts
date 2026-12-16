@@ -14,6 +14,7 @@ import {
   endClues,
   endCountdown,
   leaveSession,
+  expiresAt,
   nextDeadline,
   settleOwnership,
   startRound,
@@ -195,11 +196,11 @@ describe('settleOwnership (ticket 19)', () => {
   // Scenario 13.
   it('waits 60 seconds for a disconnected session owner, then passes ownership', () => {
     const away = disconnect(lobby(), 'cp1', 1000)
-    expect(away.ownerAwaySince).toBe(1000)
-    expect(nextDeadline(away)).toBe(1000 + OWNER_GRACE_MS)
+    expect(away.players[0]!.awaySince).toBe(1000)
+    expect(nextDeadline(away, 1000)).toBe(1000 + OWNER_GRACE_MS)
     expect(settleOwnership(away, 1000 + OWNER_GRACE_MS - 1).ownerId).toBe('p1')
     const moved = settleOwnership(away, 1000 + OWNER_GRACE_MS)
-    expect(moved).toMatchObject({ ownerId: 'p2', ownerAwaySince: null })
+    expect(moved.ownerId).toBe('p2')
     expect(moved.revision).toBe(away.revision + 1)
     // Back as an ordinary player.
     const back = settleOwnership(connect(moved, { connectionId: 'cp1b', playerId: 'p1' }), 1e9)
@@ -209,13 +210,13 @@ describe('settleOwnership (ticket 19)', () => {
   it('keeps the session owner who reconnects within the grace period', () => {
     const away = disconnect(lobby(), 'cp1', 1000)
     const back = connect(away, { connectionId: 'cp1b', playerId: 'p1' })
-    expect(back.ownerAwaySince).toBeNull()
+    expect(back.players[0]!.awaySince).toBeNull()
     expect(settleOwnership(back, 1e9).ownerId).toBe('p1')
   })
 
   it("doesn't start the grace period while the owner still has another socket", () => {
     const two = connect(lobby(), { connectionId: 'cp1b', playerId: 'p1' })
-    expect(disconnect(two, 'cp1', 1000).ownerAwaySince).toBeNull()
+    expect(disconnect(two, 'cp1', 1000).players[0]!.awaySince).toBeNull()
   })
 
   // Scenarios 14 and 15.
@@ -243,7 +244,7 @@ describe('settleOwnership (ticket 19)', () => {
     state = ok(leaveSession(state, 'p1', 0))
     expect(state.ownerId).toBe('p1')
     // Nobody can take over, so no deadline waits on it.
-    expect(nextDeadline(state)).toBeNull()
+    expect(nextDeadline(state, 0)).toBe(expiresAt(state))
     const back = settleOwnership(connect(state, { connectionId: 'cp3b', playerId: 'p3' }), 5)
     expect(back.ownerId).toBe('p3')
   })

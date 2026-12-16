@@ -11,13 +11,14 @@ import { IdentitySheet, type SaveIdentity } from './IdentitySheet.tsx'
 import { joinSession } from './api.ts'
 import { forgetCredential, loadCredential, saveCredential } from './credentials.ts'
 import { messageFor } from './join-messages.ts'
+import { ConnectionBanner } from './ConnectionBanner.tsx'
 import { LiveAnnouncer } from './LiveAnnouncer.tsx'
 import { LobbyScreen } from './Lobby.tsx'
 import { RevealScreen } from './RevealScreen.tsx'
 import { RoundScreen } from './RoundScreen.tsx'
 import { SessionCompleteScreen } from './SessionCompleteScreen.tsx'
 import { useSessionMenu, type SessionMenu } from './SessionMenu.tsx'
-import { navigate } from './routing.ts'
+import { SESSION_GONE_TEXT, navigate } from './routing.ts'
 import { phaseLabel } from './snapshot.ts'
 import { useSessionSocket, type ConnectionStatus } from './useSessionSocket.ts'
 
@@ -99,7 +100,10 @@ function JoinByUrl({
 }
 
 function Lobby({ sessionId, credential }: { sessionId: string; credential: string }) {
-  const { view, status, send, request, clockOffset } = useSessionSocket(sessionId, credential)
+  const { view, status, send, request, clockOffset, retry } = useSessionSocket(
+    sessionId,
+    credential,
+  )
   const menu = useSessionMenu(view, send)
   const saveIdentity: SaveIdentity = useCallback(
     (identity) => request({ type: 'updateIdentity', requestId: crypto.randomUUID(), ...identity }),
@@ -111,18 +115,29 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
     forgetCredential(sessionId)
     navigate('/')
   }, [status, sessionId])
-  // The server refused the stored credential, for example because the session expired.
-  if (status === 'rejected') return <Unavailable />
+  // The server refused the stored credential, for example because the session expired: forget
+  // it and explain on the landing screen (ticket 21, Scenarios 21 and 22).
+  useEffect(() => {
+    if (status !== 'rejected') return
+    forgetCredential(sessionId)
+    navigate('/', { notice: SESSION_GONE_TEXT })
+  }, [status, sessionId])
+  const banner = (status === 'reconnecting' || status === 'failed') && (
+    <ConnectionBanner failed={status === 'failed'} onRetry={retry} />
+  )
+  if (status === 'rejected') return null
   if (!view) {
     return (
       <main className="screen">
         <p className="type-body">{STATUS_TEXT[status]}</p>
+        {banner}
       </main>
     )
   }
 
   return (
     <>
+      {banner}
       <Screen
         sessionId={sessionId}
         view={view}

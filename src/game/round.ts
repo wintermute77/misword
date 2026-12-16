@@ -1,7 +1,7 @@
 import type { ItemSet } from './items.ts'
 
 export interface RoundVoid {
-  by: 'owner' | 'departure'
+  by: 'owner' | 'departure' | 'disconnection'
   in: 'countdown' | 'clues' | 'voting' | 'interRound'
 }
 

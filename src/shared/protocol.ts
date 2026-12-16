@@ -65,7 +65,7 @@ export const ResultView = z.object({
   voided: z.boolean(),
   // Why: too few valid votes (ticket 13), the session owner (ticket 18), or a player leaving
   // (ticket 19). Null when scored.
-  voidedBy: z.enum(['votes', 'owner', 'departure']).nullable(),
+  voidedBy: z.enum(['votes', 'owner', 'departure', 'disconnection']).nullable(),
   items: z.array(z.string()).nullable(),
   targetIndex: z.number().int().nullable(),
   guesserId: z.string().nullable(),

@@ -1,4 +1,5 @@
 import {
+  CLOSE_INVALID_CREDENTIAL,
   CreateSessionRequest,
   JoinSessionRequest,
   sessionPath,
@@ -33,8 +34,16 @@ export default {
     const socketMatch = path.match(/^\/api\/sessions\/([^/]+)\/ws$/)
     if (request.method === 'GET' && socketMatch?.[1]) {
       const id = parseSessionId(env, decodeURIComponent(socketMatch[1]))
-      if (!id) return new Response('Session not found', { status: 404 })
-      return env.SESSION.get(id).fetch(request)
+      if (id) return env.SESSION.get(id).fetch(request)
+      if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+        return new Response('Session not found', { status: 404 })
+      }
+      // No session can have this ID. Accept the socket and close it as an invalid credential,
+      // which a browser can see; a refused upgrade would look like a network failure (ticket 21).
+      const { 0: client, 1: server } = new WebSocketPair()
+      server.accept()
+      server.close(CLOSE_INVALID_CREDENTIAL, 'Invalid credential')
+      return new Response(null, { status: 101, webSocket: client })
     }
 
     return new Response('Not found', { status: 404 })

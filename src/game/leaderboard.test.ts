@@ -17,6 +17,7 @@ const player = (
   joinedAt: 0,
   membership: 'active',
   guesserCount: 0,
+  awaySince: null,
   ...extra,
 })
 // Round 1: a, b and c took part; c was the guesser and found the target; a and b voted for c.
