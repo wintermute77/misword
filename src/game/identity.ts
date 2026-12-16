@@ -105,26 +105,56 @@ const pick = <T>(list: readonly T[], random: () => number): T =>
 // Handles are unique within a session, ignoring case (UI spec §6).
 export const handleKey = (handle: string) => handle.trim().toLocaleLowerCase('en-GB')
 
-// Picks a random identity whose handle is not already taken. Falls back to scanning every
-// pair, so it always succeeds while any pair is free (1,680 pairs; sessions hold 12 players).
+// The adjectives and animal names already in use in a session, as handle keys (feedback
+// ticket 06). `players` includes departed players, whose words stay in use (Scenario 3).
+export function wordsInUse(players: readonly Identity[]): Set<string> {
+  const used = new Set<string>()
+  for (const player of players) {
+    // Every word, wherever it sits: a chosen handle needn't be "<Adjective> <Animal>".
+    for (const word of handleKey(player.handle).split(/\s+/)) used.add(word)
+    // The icon's animal, which a renamed player keeps (Scenario 4).
+    const animal = ANIMALS.find((a) => a.emoji === player.icon)
+    if (animal) used.add(handleKey(animal.name))
+  }
+  return used
+}
+
+// The words of a list that aren't in use, or the whole list when every word is (Scenario 5).
+const unusedOrAll = <T>(list: readonly T[], isUsed: (word: T) => boolean): readonly T[] => {
+  const unused = list.filter((word) => !isUsed(word))
+  return unused.length > 0 ? unused : list
+}
+
+// Picks a random identity from words not in use in the session, and whose handle is not
+// already taken. Falls back to scanning every pair, so it always succeeds while any pair is
+// free (1,680 pairs; sessions hold 12 players).
 export function generateIdentity(
   random: () => number,
-  takenHandles: readonly string[] = [],
+  players: readonly Identity[] = [],
 ): Identity {
-  const taken = new Set(takenHandles.map(handleKey))
+  const taken = new Set(players.map((p) => handleKey(p.handle)))
+  const used = wordsInUse(players)
+  const adjectives = unusedOrAll(ADJECTIVES, (a) => used.has(handleKey(a)))
+  const animals = unusedOrAll(ANIMALS, (a) => used.has(handleKey(a.name)))
   const make = (adjective: string, animal: (typeof ANIMALS)[number]): Identity => ({
     handle: `${adjective} ${animal.name}`,
     icon: animal.emoji,
   })
 
   for (let attempt = 0; attempt < 20; attempt++) {
-    const identity = make(pick(ADJECTIVES, random), pick(ANIMALS, random))
+    const identity = make(pick(adjectives, random), pick(animals, random))
     if (!taken.has(handleKey(identity.handle))) return identity
   }
-  for (const adjective of ADJECTIVES) {
-    for (const animal of ANIMALS) {
-      const identity = make(adjective, animal)
-      if (!taken.has(handleKey(identity.handle))) return identity
+  // Unused words first, then any pair at all.
+  for (const [adjectiveList, animalList] of [
+    [adjectives, animals],
+    [ADJECTIVES, ANIMALS],
+  ] as const) {
+    for (const adjective of adjectiveList) {
+      for (const animal of animalList) {
+        const identity = make(adjective, animal)
+        if (!taken.has(handleKey(identity.handle))) return identity
+      }
     }
   }
   throw new Error('No generated handle is available')
