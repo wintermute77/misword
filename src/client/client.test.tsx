@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionView } from '../shared/protocol.ts'
+import { CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
 import { App } from './App.tsx'
 import { loadCredential, saveCredential } from './credentials.ts'
 import { JOIN_MESSAGES } from './join-messages.ts'
@@ -547,5 +547,143 @@ describe('Reveal routing (ticket 13)', () => {
     expect(await screen.findByText('Round 2 results')).toBeTruthy()
     const announced = screen.getAllByRole('status').map((s) => s.textContent)
     expect(announced).toContain('Round 2 results are available')
+  })
+})
+
+describe('Late-joiner screen (ticket 15)', () => {
+  const PLAYERS: SessionView['players'] = [
+    {
+      id: 'p1',
+      membership: 'active',
+      handle: 'Grumpy Tiger',
+      icon: '🐯',
+      score: 0,
+      isOwner: true,
+      connected: true,
+    },
+    {
+      id: 'p2',
+      membership: 'waiting',
+      handle: 'Puzzled Panda',
+      icon: '🐼',
+      score: 0,
+      isOwner: false,
+      connected: true,
+    },
+  ]
+  const snapshotFor = (you: string, extra: Partial<SessionView> = {}): SessionView => ({
+    sessionId: 'abc123',
+    code: '0042',
+    phase: 'voting',
+    revision: 7,
+    you,
+    roundNumber: 3,
+    inRound: false,
+    round: null,
+    result: null,
+    leaderboard: null,
+    countdownEndsAt: null,
+    players: PLAYERS,
+    ...extra,
+  })
+  // Delivers one snapshot, records what the client sends, and lets the test close it.
+  function fakeServer(snapshot: SessionView) {
+    const sent: unknown[] = []
+    const sockets: EventTarget[] = []
+    class FakeWebSocket extends EventTarget {
+      constructor() {
+        super()
+        sockets.push(this)
+        setTimeout(() => {
+          this.dispatchEvent(new Event('open'))
+          this.dispatchEvent(
+            new MessageEvent('message', {
+              data: JSON.stringify({ type: 'snapshot', view: snapshot, serverTime: Date.now() }),
+            }),
+          )
+        })
+      }
+      send(data: string) {
+        sent.push(JSON.parse(data))
+      }
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const close = (code: number) =>
+      act(() => {
+        sockets.at(-1)!.dispatchEvent(Object.assign(new Event('close'), { code }))
+      })
+    return { sent, close }
+  }
+
+  // Scenarios 8–13: the WF-09 wording, Edit identity and Leave session.
+  it('shows the round number, the code and both buttons, and leaves the session', async () => {
+    const server = fakeServer(snapshotFor('p2'))
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: "You're in!" })).toBeTruthy()
+    expect(screen.getByText('Misword / 0042')).toBeTruthy()
+    expect(screen.getByText('Round 3 is in progress')).toBeTruthy()
+    expect(screen.getByText('You join when the next round begins.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit identity' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave session' }))
+    expect(server.sent.at(-1)).toEqual({ type: 'leaveSession' })
+    // The server closes the socket: the credential is forgotten and the start page shows.
+    server.close(CLOSE_LEFT)
+    expect(await screen.findByRole('button', { name: 'Start a session' })).toBeTruthy()
+    expect(loadCredential('abc123')).toBeNull()
+  })
+
+  // Scenario 14: a session owner left out of the round, with no Leave until ticket 19.
+  it('shows the session owner the late-joiner screen with no round data and no Leave', async () => {
+    fakeServer(snapshotFor('p1', { players: PLAYERS.map((p) => ({ ...p, membership: 'active' })) }))
+    saveCredential('abc123', { playerId: 'p1', credential: 'c1' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: "You're in!" })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Leave session' })).toBeNull()
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByText(/Confirm|guesser|insider/)).toBeNull()
+  })
+
+  // Scenarios 15 and 16: between rounds, a former waiting player sees the leaderboard only.
+  it('moves a former waiting player to the leaderboard, without the round results', async () => {
+    fakeServer(
+      snapshotFor('p2', {
+        phase: 'interRound',
+        players: PLAYERS.map((p) => ({ ...p, membership: 'active' })),
+        leaderboard: [
+          {
+            playerId: 'p1',
+            handle: 'Grumpy Tiger',
+            rank: 1,
+            roundChange: 2,
+            total: 2,
+            departed: false,
+          },
+          {
+            playerId: 'p2',
+            handle: 'Puzzled Panda',
+            rank: 2,
+            roundChange: 0,
+            total: 0,
+            departed: false,
+          },
+        ],
+      }),
+    )
+    saveCredential('abc123', { playerId: 'p2', credential: 'c2' })
+    history.replaceState(null, '', '/s/abc123')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'After round 3' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Leaderboard' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'View round results' })).toBeNull()
+    expect(screen.queryByText('The target was')).toBeNull()
+    expect(screen.getByText('Waiting for Grumpy Tiger...')).toBeTruthy()
   })
 })

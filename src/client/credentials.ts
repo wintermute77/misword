@@ -29,3 +29,12 @@ export function loadCredential(sessionId: string): StoredCredential | null {
     return null
   }
 }
+
+// After the player leaves the session, its credential no longer works (ticket 15).
+export function forgetCredential(sessionId: string): void {
+  try {
+    localStorage.removeItem(key(sessionId))
+  } catch {
+    // Nothing stored, or storage unavailable.
+  }
+}

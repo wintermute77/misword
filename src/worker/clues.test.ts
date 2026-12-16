@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SessionState } from '../game/session.ts'
-import type { SessionView } from '../shared/protocol.ts'
+import { CLOSE_INVALID_CREDENTIAL, CLOSE_LEFT, type SessionView } from '../shared/protocol.ts'
 import { closeAllSockets, connectAs, createSession, joinSession } from './test-helpers.ts'
 
 // Ticket 11: provisional choices and End clues, over real sockets.
@@ -11,7 +11,7 @@ afterEach(closeAllSockets)
 type Socket = Awaited<ReturnType<typeof connectAs>>
 
 async function latest(socket: Socket, until: (v: SessionView) => boolean) {
-  let view = socket.views.at(-1)!
+  let view = socket.views.at(-1) ?? (await socket.nextViewAfter(-1))
   while (!until(view)) view = await socket.nextViewAfter(view.revision)
   return view
 }
@@ -187,5 +187,30 @@ describe('confirming (ticket 12)', () => {
       expect(lobby.players.map((p) => p.score)).toEqual(between.players.map((p) => p.score))
       expect(lobby.leaderboard).toBeNull()
     }
+  })
+})
+
+describe('Leave session (ticket 15)', () => {
+  it('lets a waiting player leave: their sockets close and their credential stops working', async () => {
+    const { sockets } = await inClues()
+    const sessionId = sockets[0]!.views.at(-1)!.sessionId
+    const late = await joinSession(sessionId)
+    const socket = await connectAs(sessionId, late.credential)
+    const waiting = await latest(socket, (v) => v.players.some((p) => p.id === v.you))
+    expect(waiting).toMatchObject({ inRound: false, round: null })
+
+    socket.send({ type: 'leaveSession' })
+    expect(await socket.closed()).toBe(CLOSE_LEFT)
+    const owner = await latest(sockets[0]!, (v) => !v.players.some((p) => p.id === waiting.you))
+    expect(owner.players).toHaveLength(3)
+
+    const again = await connectAs(sessionId, late.credential)
+    expect(await again.closed()).toBe(CLOSE_INVALID_CREDENTIAL)
+  })
+
+  it('refuses the session owner until ticket 19', async () => {
+    const { sockets } = await inClues()
+    sockets[0]!.send({ type: 'leaveSession' })
+    expect(await sockets[0]!.nextRejection(0)).toEqual({ intent: 'leaveSession', reason: 'owner' })
   })
 })

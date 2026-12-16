@@ -21,24 +21,25 @@ export function RevealScreen({
   send,
 }: {
   view: SessionView
-  result: ResultView
+  // Null for a player who wasn't in the round: they see the leaderboard only (ticket 15).
+  result: ResultView | null
   leaderboard: LeaderboardEntry[]
   send: (message: ClientMessage) => boolean
 }) {
-  const [showing, setShowing] = useState<'results' | 'leaderboard'>('results')
+  const [chosen, setShowing] = useState<'results' | 'leaderboard'>('results')
+  const showing = result ? chosen : 'leaderboard'
+  const number = result?.number ?? view.roundNumber
   const owner = view.players.find((p) => p.isOwner)
   const handleOf = (id: string) =>
     view.players.find((p) => p.id === id)?.handle ?? 'Departed player'
   const isOwner = view.players.find((p) => p.id === view.you)?.isOwner ?? false
-  const totalVotes = (result.correctVotes ?? 0) + (result.incorrectVotes ?? 0)
+  const totalVotes = (result?.correctVotes ?? 0) + (result?.incorrectVotes ?? 0)
 
   return (
     <main className="screen reveal-screen">
       <header className="status-bar">
         <h1 className="phase-pill type-kicker">
-          {showing === 'results'
-            ? `Round ${result.number} results`
-            : `After round ${result.number}`}
+          {showing === 'results' ? `Round ${number} results` : `After round ${number}`}
         </h1>
         <span className="status-actions">
           <span className="type-body connection">{view.code}</span>
@@ -55,8 +56,12 @@ export function RevealScreen({
         </span>
       </header>
 
-      {showing === 'leaderboard' ? (
-        <Leaderboard entries={leaderboard} you={view.you} onBack={() => setShowing('results')} />
+      {showing === 'leaderboard' || !result ? (
+        <Leaderboard
+          entries={leaderboard}
+          you={view.you}
+          onBack={result ? () => setShowing('results') : null}
+        />
       ) : (
         <>
           {result.voided ? (
@@ -164,14 +169,16 @@ function Leaderboard({
 }: {
   entries: LeaderboardEntry[]
   you: string
-  onBack: () => void
+  onBack: (() => void) | null
 }) {
   return (
     <section className="leaderboard">
       <h2 className="type-heading">Leaderboard</h2>
-      <button className="link-button type-body" onClick={onBack}>
-        View round results
-      </button>
+      {onBack && (
+        <button className="link-button type-body" onClick={onBack}>
+          View round results
+        </button>
+      )}
       <ol className="leaderboard-list">
         {entries.map((entry) => (
           <li key={entry.playerId} className="leaderboard-row type-body">

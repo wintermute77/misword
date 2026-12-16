@@ -138,6 +138,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
     index: z.number().int(),
   }),
   z.object({ type: z.literal('endClues'), round: z.number().int().positive() }),
+  // The player leaves the session (ticket 15; ticket 19 extends who may).
+  z.object({ type: z.literal('leaveSession') }),
   // The session owner returns everyone to the lobby between rounds (ticket 14).
   z.object({
     type: z.literal('returnToLobby'),
@@ -165,6 +167,8 @@ export type ClientMessage = z.infer<typeof ClientMessage>
 
 // Close code sent when a socket's credential is not valid for the session.
 export const CLOSE_INVALID_CREDENTIAL = 4401
+// Closes the sockets of a player who has left the session (ticket 15).
+export const CLOSE_LEFT = 4001
 
 // Keep-alive. The Durable Object answers with an auto-response, so a ping never wakes it.
 export const PING = 'ping'

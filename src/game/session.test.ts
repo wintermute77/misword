@@ -8,6 +8,7 @@ import {
   MAX_PLAYERS,
   addPlayer,
   eligiblePlayers,
+  leaveSession,
   returnToLobby,
   chooseItem,
   chooseSuspect,
@@ -913,6 +914,101 @@ describe('clue phase choices (ticket 11)', () => {
         },
       )
       expect(result).toEqual({ ok: false, reason: 'not-owner' })
+    })
+  })
+
+  // Ticket 15.
+  describe('waiting players', () => {
+    const join = (state: SessionState, id: string) =>
+      ok(addPlayer(state, { id, handle: `Late ${id}`, icon: '🦉' }, 5))
+    const membershipOf = (state: SessionState, id: string) =>
+      state.players.find((p) => p.id === id)!.membership
+
+    // Scenarios 1–3.
+    it('makes a player who joins during a round a waiting player, and between rounds an active one', () => {
+      const { state, guesser } = inClues()
+      const countdown = { ...state, phase: 'countdown' as const }
+      for (const phase of [countdown, state, ok(endClues(state, 'p1', { round: 1 }))]) {
+        const joined = join(phase, 'late')
+        expect(membershipOf(joined, 'late')).toBe('waiting')
+        expect(joined.round!.participants).not.toContain('late')
+      }
+      expect(membershipOf(join(fresh(), 'late'), 'late')).toBe('active')
+      const between = closeVoting(ok(endClues(state, 'p1', { round: 1 })))
+      const joined = join(between, 'late')
+      expect(joined.players.find((p) => p.id === 'late')).toMatchObject({
+        membership: 'active',
+        score: 0,
+        guesserCount: 0,
+      })
+      void guesser
+    })
+
+    // Scenario 4.
+    it('sends a waiting player no round data in any round phase', () => {
+      const { state, guesser, insiders } = inClues()
+      let next = join(state, 'late')
+      const items = next.round!.items
+      const check = (s: SessionState) => {
+        const view = projectFor(s, 'late')
+        expect(view).toMatchObject({ inRound: false, round: null, result: null })
+        const json = JSON.stringify(view)
+        for (const item of items) expect(json).not.toContain(`"${item}"`)
+        expect(json).not.toMatch(/guesser|insider|confirmed|selected/i)
+      }
+      check({ ...next, phase: 'countdown' })
+      check(next)
+      next = ok(endClues(next, 'p1', { round: 1 }))
+      next = ok(confirmChoice(next, guesser, { round: 1, index: 2 }))
+      next = ok(confirmChoice(next, insiders[0], { round: 1, playerId: guesser }))
+      check(next)
+    })
+
+    // Scenarios 6, 15 and 16.
+    it('makes waiting players active when the round is scored or voided, with the leaderboard only', () => {
+      const { state, guesser, insiders } = inClues()
+      let voting = ok(endClues(join(state, 'late'), 'p1', { round: 1 }))
+      expect(membershipOf(closeVoting(voting), 'late')).toBe('active')
+
+      voting = ok(confirmChoice(voting, guesser, { round: 1, index: 0 }))
+      for (const id of insiders)
+        voting = ok(confirmChoice(voting, id, { round: 1, playerId: guesser }))
+      expect(voting.phase).toBe('interRound')
+      expect(membershipOf(voting, 'late')).toBe('active')
+      const late = projectFor(voting, 'late')
+      expect(late.result).toBeNull()
+      expect(late.leaderboard!.map((e) => e.playerId)).toContain('late')
+      expect(projectFor(voting, guesser).result).not.toBeNull()
+    })
+
+    // Scenario 7.
+    it('leaves a disconnected former waiting player out of the next round', () => {
+      const { state } = inClues()
+      let next = closeVoting(ok(endClues(join(state, 'late'), 'p1', { round: 1 })))
+      next = connect(next, { connectionId: 'late-1', playerId: 'late' })
+      next = disconnect(next, 'late-1')
+      const started = ok(
+        startRound(next, { playerId: 'p1', expectedRevision: next.revision }, 10, {
+          bank: BANK,
+          random: seeded(3),
+        }),
+      )
+      expect(started.round!.participants).not.toContain('late')
+    })
+
+    // Leave session (minimal, until ticket 19).
+    it('lets a waiting player leave, but not the session owner or a participant', () => {
+      const { state, guesser } = inClues()
+      const joined = connect(join(state, 'late'), { connectionId: 'late-1', playerId: 'late' })
+      const left = ok(leaveSession(joined, 'late'))
+      expect(membershipOf(left, 'late')).toBe('departed')
+      expect(left.connections.some((c) => c.playerId === 'late')).toBe(false)
+      expect(left.revision).toBe(joined.revision + 1)
+      expect(projectFor(left, 'p1').players.map((p) => p.id)).not.toContain('late')
+      expect(leaveSession(left, 'late')).toEqual({ ok: false, reason: 'departed' })
+      expect(leaveSession(joined, 'p1')).toEqual({ ok: false, reason: 'owner' })
+      const participant = guesser === 'p1' ? joined.round!.participants[1]! : guesser
+      expect(leaveSession(joined, participant)).toEqual({ ok: false, reason: 'in-round' })
     })
   })
 })
