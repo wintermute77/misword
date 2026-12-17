@@ -26,7 +26,32 @@ Changes go live only when you click **Submit** to publish the container.
 
 ## GA4 reports
 
-A parameter appears in GA4 reports only after you register it. Go to Admin, then Custom definitions. Register text parameters such as `method` and `reason` as custom dimensions, and numbers such as `player_count` as custom metrics.
+A parameter appears in GA4 reports only from the time you register it. To register one, go to Admin, then Property settings, then Data display, then Custom definitions. Standard reports don't show custom dimensions, so view them in Explore, using Free form.
+
+**Custom dimensions** (scope: Event). Register the counts here too, so you can group by them. GA4 can only add up metrics, which makes a count like `player_count` misleading as a metric.
+
+| Dimension name | Event parameter | Description |
+|---|---|---|
+| Join method | `method` | Code or link (joins); copy or share (invites) |
+| Joined as | `joined_as` | Active or waiting player |
+| Reason | `reason` | Why a join failed or a round was voided |
+| Transfer trigger | `trigger` | Manual or automatic ownership transfer |
+| Help source | `source` | How to play opened from landing or menu |
+| Share outcome | `outcome` | Copied, shared, cancelled or copy failed |
+| Reconnect after | `after` | Brief drop or full connection failure |
+| Target found | `target_found` | Whether the guesser found the target |
+| Round number | `round_number` | Round within the session |
+| Player count | `player_count` | Players in the round or session |
+| Rounds scored | `rounds_scored` | Scored rounds when the session ended |
+
+**Custom metrics** (unit: Standard)
+
+| Metric name | Event parameter | Description |
+|---|---|---|
+| Correct votes | `correct_votes` | Insiders who spotted the guesser |
+| Incorrect votes | `incorrect_votes` | Insiders who voted for someone else |
+
+`method` is used by two events: `session_join` and `join_failed` send code or link, while `invite_share` sends copy or share. Filter on the event name to separate them.
 
 ## Turning it on and testing
 
