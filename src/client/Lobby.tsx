@@ -4,6 +4,7 @@ import { countsTowardsStart, MIN_PLAYERS } from '../game/session.ts'
 import type { ClientMessage, PlayerView, SessionView } from '../shared/protocol.ts'
 import { CountdownOverlay } from './Countdown.tsx'
 import { IdentitySheet, type SaveIdentity } from './IdentitySheet.tsx'
+import { track } from './analytics.ts'
 import { copyLink, shareLink, type InviteOutcome } from './invite.ts'
 
 const START_PENDING_MS = 5000
@@ -111,7 +112,13 @@ function Invite({ code, url }: { code: string; url: string }) {
   const [outcome, setOutcome] = useState<InviteOutcome | null>(null)
   const run = async (action: (url: string) => Promise<InviteOutcome>) => {
     setOutcome(null)
-    setOutcome(await action(url))
+    const result = await action(url)
+    setOutcome(result)
+    track({
+      event: 'invite_share',
+      method: action === copyLink ? 'copy' : 'share',
+      outcome: result,
+    })
   }
 
   return (

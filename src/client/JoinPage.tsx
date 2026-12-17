@@ -1,7 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { sessionPath } from '../shared/protocol.ts'
 import { CODE_LENGTH, validateCode } from '../shared/session-code.ts'
+import { noteJoin, track } from './analytics.ts'
 import { joinSession, resolveCode } from './api.ts'
+import { ConsentBanner } from './ConsentBanner.tsx'
 import { loadCredential, saveCredential } from './credentials.ts'
 import { JOIN_MESSAGES, messageFor } from './join-messages.ts'
 import { navigate } from './routing.ts'
@@ -40,23 +42,26 @@ export function JoinPage() {
     setError(null)
 
     const resolved = await resolveCode(check.code)
-    if (!resolved.ok) return fail(resolved.error)
+    if (!resolved.ok) return failRequest(resolved.error)
     const { sessionId } = resolved.data
 
     // A device that already belongs to the session is restored, not joined again (Scenario 7).
     if (!loadCredential(sessionId)) {
       requestId.current ??= crypto.randomUUID()
       const joined = await joinSession(sessionId, requestId.current)
-      if (!joined.ok) return fail(joined.error)
+      if (!joined.ok) return failRequest(joined.error)
       saveCredential(sessionId, {
         playerId: joined.data.playerId,
         credential: joined.data.credential,
       })
+      noteJoin('code')
     }
     navigate(sessionPath(sessionId))
   }
 
-  function fail(errorCode: string) {
+  // A refusal from the server, as opposed to a code that failed the check on this device.
+  function failRequest(errorCode: string) {
+    track({ event: 'join_failed', method: 'code', reason: errorCode })
     setError(messageFor(errorCode))
     setPending(false)
   }
@@ -110,6 +115,7 @@ export function JoinPage() {
           {pending ? 'Joining…' : 'Join'}
         </button>
       </form>
+      <ConsentBanner />
     </main>
   )
 }
