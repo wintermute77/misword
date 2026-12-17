@@ -135,7 +135,7 @@ body {
 /* Serif capitals; the text is in sentence case, so screen readers read words, not letters. */
 .landing-strapline {
   margin: var(--space-3) 0 0;
-  font: 600 13px/1.4 var(--font-display);
+  font: 600 15px/1.4 var(--font-display);
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--color-ink-secondary);
@@ -151,6 +151,11 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+/* Larger than the shared button size, after testing on phones. */
+.landing-actions .btn-primary,
+.landing-actions .btn-secondary {
+  font-size: 20px;
 }
 
 /* More buttons */
@@ -214,6 +219,9 @@ body {
 }
 .sheet-body h3 {
   margin: var(--space-4) 0 var(--space-2);
+}
+.how-to-play-body {
+  font-size: 18px;
 }
 .sheet-body ol,
 .sheet-body ul {
@@ -632,7 +640,7 @@ h1.phase-pill {
   min-height: 44px;
   background: none;
   border: none;
-  font-size: 20px;
+  font: 700 28px/1 var(--font-sans);
   color: var(--color-ink-primary);
   cursor: pointer;
 }
@@ -656,6 +664,7 @@ h1.phase-pill {
   background: none;
   border: none;
   color: var(--color-ink-primary);
+  font-size: 18px;
   cursor: pointer;
 }
 

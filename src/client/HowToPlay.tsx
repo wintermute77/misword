@@ -32,7 +32,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
             ✕
           </button>
         </header>
-        <div className="sheet-body type-body">
+        <div className="sheet-body type-body how-to-play-body">
           <p>
             Everyone sees the same five items. One is the secret target. One player is the{' '}
             <strong>guesser</strong>, and doesn't know which item it is. Everyone else is an{' '}
