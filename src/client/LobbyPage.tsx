@@ -8,6 +8,7 @@ import {
   type SessionView,
 } from '../shared/protocol.ts'
 import { IdentitySheet, type SaveIdentity } from './IdentitySheet.tsx'
+import { noteJoin, track } from './analytics.ts'
 import { joinSession } from './api.ts'
 import { forgetCredential, loadCredential, saveCredential } from './credentials.ts'
 import { messageFor } from './join-messages.ts'
@@ -20,6 +21,7 @@ import { SessionCompleteScreen } from './SessionCompleteScreen.tsx'
 import { useSessionMenu, type SessionMenu } from './SessionMenu.tsx'
 import { SESSION_GONE_TEXT, navigate } from './routing.ts'
 import { phaseLabel } from './snapshot.ts'
+import { useSessionAnalytics } from './useSessionAnalytics.ts'
 import { useSessionSocket, type ConnectionStatus } from './useSessionSocket.ts'
 
 const STATUS_TEXT: Record<ConnectionStatus, string> = {
@@ -58,8 +60,12 @@ function JoinByUrl({
         playerId: joined.data.playerId,
         credential: joined.data.credential,
       })
+      noteJoin('link')
       onJoined(joined.data.credential)
-    } else if (joined.error === 'not-found' || joined.error === 'ended') {
+      return
+    }
+    track({ event: 'join_failed', method: 'link', reason: joined.error })
+    if (joined.error === 'not-found' || joined.error === 'ended') {
       setState({ kind: 'unavailable' })
     } else {
       setState({ kind: 'error', message: messageFor(joined.error) })
@@ -105,6 +111,7 @@ function Lobby({ sessionId, credential }: { sessionId: string; credential: strin
     credential,
   )
   const menu = useSessionMenu(view, send)
+  useSessionAnalytics(view, status)
   const saveIdentity: SaveIdentity = useCallback(
     (identity) => request({ type: 'updateIdentity', requestId: crypto.randomUUID(), ...identity }),
     [request],

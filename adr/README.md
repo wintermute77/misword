@@ -17,3 +17,4 @@ To add an ADR, copy the shape of an existing one and take the next number. Then 
 | 9 | [Authenticate sockets with a resume credential in the first message](0009-authenticate-sockets-with-a-resume-credential.md) | Accepted | 2026-12-15 |
 | 10 | [Settle every time-based rule on each change and on the alarm](0010-settle-time-based-rules-on-every-change.md) | Accepted | 2026-12-16 |
 | 11 | [Refuse unknown sessions with a close code, and expire by deleting storage](0011-refuse-unknown-sessions-with-a-close-code.md) | Accepted | 2026-12-16 |
+| 12 | [Send analytics to Google Analytics through GTM, only after consent](0012-analytics-through-gtm-after-consent.md) | Accepted | 2026-12-17 |

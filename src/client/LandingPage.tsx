@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { sessionPath } from '../shared/protocol.ts'
+import { analyticsConfigured, track } from './analytics.ts'
 import { createSession } from './api.ts'
+import { ConsentBanner } from './ConsentBanner.tsx'
 import logoUrl from './assets/misword-logo.svg'
 import { saveCredential } from './credentials.ts'
 import { HowToPlay } from './HowToPlay.tsx'
@@ -11,6 +13,7 @@ export function LandingPage() {
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [privacyOpen, setPrivacyOpen] = useState(false)
   // Browsers differ in how they show alt text for a broken image, so a failed logo is swapped
   // for the name as text (feedback ticket 01, Scenario 3).
   const [logoFailed, setLogoFailed] = useState(false)
@@ -33,6 +36,7 @@ export function LandingPage() {
         credential: created.credential,
       })
       requestId.current = null
+      track({ event: 'session_start' })
       navigate(sessionPath(created.sessionId))
     } catch {
       setFailed(true)
@@ -83,10 +87,26 @@ export function LandingPage() {
             The session could not be started. Check your connection and try again.
           </p>
         )}
-        <button ref={helpLink} className="btn-link type-body" onClick={() => setHelpOpen(true)}>
+        <button
+          ref={helpLink}
+          className="btn-link type-body"
+          onClick={() => {
+            setHelpOpen(true)
+            track({ event: 'how_to_play_open', source: 'landing' })
+          }}
+        >
           How to play
         </button>
+        {analyticsConfigured() && (
+          <button
+            className="btn-link type-body landing-privacy"
+            onClick={() => setPrivacyOpen(true)}
+          >
+            Privacy
+          </button>
+        )}
       </div>
+      <ConsentBanner open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
       {helpOpen && <HowToPlay onClose={closeHelp} />}
     </main>
   )

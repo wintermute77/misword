@@ -82,7 +82,13 @@ describe('round set-up (ticket 08)', () => {
     expect(round.participants).toContain(round.guesserId)
 
     for (const socket of [owner, ...others]) {
-      const payload = JSON.stringify(await socket.nextViewAfter(revision))
+      const sent = await socket.nextViewAfter(revision)
+      // Handles are random "Adjective Animal" names, and can share a word with an item ("Gentle
+      // Octopus" and the item Octopus), so leave them out of the item check.
+      const payload = JSON.stringify({
+        ...sent,
+        players: sent.players.map((p) => ({ ...p, handle: '' })),
+      })
       for (const item of round.items) expect(payload).not.toContain(item)
       // Ticket 09, Scenario 15: no guesser or weighting data.
       expect(payload).not.toMatch(/guesser|boosted|weight|chance/i)

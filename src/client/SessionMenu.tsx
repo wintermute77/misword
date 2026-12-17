@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ClientMessage, MenuAction, SessionView } from '../shared/protocol.ts'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { CHOSEN_DISCONNECTED, UNCONFIRMED } from './dialog-text.ts'
+import { track } from './analytics.ts'
 import { HowToPlay } from './HowToPlay.tsx'
 import { JoinCodeDialog } from './JoinCodeDialog.tsx'
 import { MenuButton } from './MenuButton.tsx'
@@ -86,8 +87,10 @@ export function useSessionMenu(
   const select = (action: MenuAction) => {
     setOpen(false)
     returnTo.current = button.current
-    if (action === 'howToPlay') setOverlay({ kind: 'howToPlay' })
-    else if (action === 'showJoinCode') setOverlay({ kind: 'joinCode' })
+    if (action === 'howToPlay') {
+      setOverlay({ kind: 'howToPlay' })
+      track({ event: 'how_to_play_open', source: 'menu' })
+    } else if (action === 'showJoinCode') setOverlay({ kind: 'joinCode' })
     else if (action === 'transferOwnership') setOverlay({ kind: 'transfer', notice: null })
     else if (!UNCONFIRMED.has(action)) setOverlay({ kind: 'confirm', action })
     else if (view) {
